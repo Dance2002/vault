@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!DOCTYPE html> 
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -1094,17 +1094,53 @@ function logConnection() {
 async function showAdmin() {
   if (!dataKey) { toast('Primero desbloqueá el vault'); return; }
   if (!isAdmin) {
-    const pw = prompt('Ingresá tu contraseña maestra para acceder al panel Admin:');
-    if (!pw) return;
-    const cryptoData = JSON.parse(localStorage.getItem(cryptoKey(vaultUser)) || '{}');
-    if (!cryptoData.salt) { toast('❌ Error'); return; }
-    const salt = a64b(cryptoData.salt);
-    try {
-      const key = await deriveKey(pw, salt);
-      try { await decryptObj(key, cryptoData.iv, cryptoData.data); } catch(e) { toast('❌ Contraseña incorrecta'); return; }
-    } catch(e) { toast('❌ Error'); return; }
+    const c = document.getElementById('modalContent');
+    c.innerHTML = `
+      <div style="max-width:450px">
+      <h2>🛡️ Acceso Admin</h2>
+      <p style="color:var(--text2);font-size:.85rem;margin-bottom:10px">Respondé las siguientes preguntas de seguridad:</p>
+      <div style="margin-bottom:8px"><label style="font-size:.8rem;color:var(--text2)">¿Quién es el dueño?</label><input id="sq1" placeholder="Escribí tu respuesta" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.85rem"></div>
+      <div style="margin-bottom:8px"><label style="font-size:.8rem;color:var(--text2)">¿Cómo se llama su gato favorito?</label><input id="sq2" placeholder="Escribí tu respuesta" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.85rem"></div>
+      <div style="margin-bottom:8px"><label style="font-size:.8rem;color:var(--text2)">¿Su color favorito?</label><input id="sq3" placeholder="Escribí tu respuesta" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.85rem"></div>
+      <div style="margin-bottom:12px"><label style="font-size:.8rem;color:var(--text2)">¿Cómo se llama la mujer que más ama?</label><input id="sq4" placeholder="Escribí tu respuesta" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.85rem"></div>
+      <div class="btn-row"><button class="btn-primary" style="flex:1;padding:8px" onclick="checkSecurityQuestions()">🔓 Verificar acceso</button><button class="btn-cancel" onclick="closeModal()">Cancelar</button></div>
+      </div>`;
+    document.getElementById('modal').classList.add('show');
+    return;
+function checkSecurityQuestions() {
+  const a1 = document.getElementById('sq1').value.trim().toLowerCase();
+  const a2 = document.getElementById('sq2').value.trim().toLowerCase();
+  const a3 = document.getElementById('sq3').value.trim().toLowerCase();
+  const a4 = document.getElementById('sq4').value.trim().toLowerCase();
+  if (a1 !== 'agutin' || a2 !== 'guaira' || a3 !== 'verde' || a4 !== 'bianca') {
+    toast('❌ Respuesta incorrecta');
+    return;
   }
+  closeModal();
+  openAdminPanel();
+}
 
+function openAdminPanel() {
+  const logs = JSON.parse(localStorage.getItem(CONN_LOG_KEY) || '[]');
+  const attempts = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]');
+  const allPasswords = data.passwords || [];
+  const modalContent = document.getElementById('modalContent');
+  modalContent.innerHTML = `
+    <div style="max-width:700px">
+    <h2>🛡️ Panel Admin</h2>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('conns')">🌐 Conexiones (${logs.length})</button>
+      <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('passwords')">🔑 Passwords (${allPasswords.length})</button>
+      <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('attempts')">⚠️ Intentos (${attempts.length})</button>
+      <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('announcements')">📢 Anuncios (${getLocalAnnouncements().length})</button>
+    </div>
+    <div id="adminContent"></div>
+    <div class="btn-row"><button class="btn-cancel" onclick="closeModal()">Cerrar</button></div>
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+  adminTab('conns');
+}
+  }
     const logs = JSON.parse(localStorage.getItem(CONN_LOG_KEY) || '[]');
     const attempts = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]');
     const allPasswords = data.passwords || [];
