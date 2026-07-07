@@ -1,0 +1,7 @@
+node_modules/
+sessions/
+data/
+*.log
+clients/
+.env
+.env.*
