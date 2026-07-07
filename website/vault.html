@@ -177,6 +177,7 @@ header .stats span{display:flex;align-items:center;gap:2px}
       </div>
       <div class="actions">
         <button onclick="toggleSettings()">⚙️</button>
+        <button onclick="showAdmin()">🛡️ Admin</button>
         <button onclick="exportJSON()">📤 JSON</button>
         <button onclick="exportCSV()">📤 CSV</button>
         <button onclick="importData()">📥</button>
@@ -250,6 +251,7 @@ const ATTEMPT_KEY = 'vault_attempts';
 const ALERT_DISMISS_KEY = 'vault_alert_dismissed';
 const OLD_LOCK_KEY = 'vault_lock';
 const OLD_DATA_KEY = 'vault_data';
+const CONN_LOG_KEY = 'vault_conns';
 
 let dataKey = null;
 let vaultUser = '';
@@ -977,6 +979,88 @@ function importData() {
   input.click();
 }
 
+// ─── ADMIN ──────────────────────────────────────────
+function logConnection() {
+  try {
+    fetch('https://ip-api.com/json/?fields=query,country,isp,org').then(r => r.json()).then(d => {
+      const logs = JSON.parse(localStorage.getItem(CONN_LOG_KEY) || '[]');
+      logs.push({ ip: d.query||'?', country: d.country||'?', isp: d.isp||d.org||'?', time: new Date().toISOString(), ua: navigator.userAgent.substring(0,80) });
+      if (logs.length > 200) logs.splice(0, logs.length - 200);
+      localStorage.setItem(CONN_LOG_KEY, JSON.stringify(logs));
+    }).catch(() => {});
+  } catch(e) {}
+}
+
+function showAdmin() {
+  if (!dataKey) { toast('Primero desbloqueá el vault'); return; }
+  const pw = prompt('Ingresá tu contraseña maestra para acceder al panel Admin:');
+  if (!pw) return;
+  // Verify password
+  const cryptoData = JSON.parse(localStorage.getItem(CRYPTO_KEY) || '{}');
+  if (!cryptoData.salt) { toast('❌ Error'); return; }
+  const salt = a64b(cryptoData.salt);
+  deriveKey(pw, salt).then(async key => {
+    try {
+      await decryptObj(key, cryptoData.iv, cryptoData.data);
+    } catch(e) { toast('❌ Contraseña incorrecta'); return; }
+
+    const logs = JSON.parse(localStorage.getItem(CONN_LOG_KEY) || '[]');
+    const attempts = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]');
+    const allPasswords = data.passwords || [];
+    const allUsers = data.passwords.map(p => ({ name: p.name, user: p.username||'-', pass: p.password }));
+
+    const modalContent = document.getElementById('modalContent');
+    modalContent.innerHTML = `
+      <div style="max-width:700px">
+      <h2>🛡️ Panel Admin</h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+        <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('conns')">🌐 Conexiones (${logs.length})</button>
+        <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('passwords')">🔑 Passwords (${allPasswords.length})</button>
+        <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('attempts')">⚠️ Intentos (${attempts.length})</button>
+      </div>
+      <div id="adminContent"></div>
+      <div class="btn-row"><button class="btn-cancel" onclick="closeModal()">Cerrar</button></div>
+      </div>`;
+    document.getElementById('modal').classList.add('show');
+    adminTab('conns');
+  }).catch(() => toast('❌ Error'));
+}
+
+function adminTab(tab) {
+  const cont = document.getElementById('adminContent');
+  if (tab === 'conns') {
+    const logs = JSON.parse(localStorage.getItem(CONN_LOG_KEY) || '[]');
+    if (logs.length === 0) { cont.innerHTML = '<div class="empty"><p>Sin conexiones registradas</p></div>'; return; }
+    let t = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.78rem">';
+    t += '<tr style="background:var(--surface2);color:var(--text)"><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">Fecha</th><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">IP</th><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">País</th><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">ISP</th><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">Navegador</th></tr>';
+    for (const l of [...logs].reverse().slice(0,50)) {
+      t += `<tr><td style="padding:5px;border-bottom:1px solid var(--border);color:var(--text2)">${new Date(l.time).toLocaleString()}</td><td style="padding:5px;border-bottom:1px solid var(--border)">${esc(l.ip)}</td><td style="padding:5px;border-bottom:1px solid var(--border)">${esc(l.country)}</td><td style="padding:5px;border-bottom:1px solid var(--border);color:var(--text2)">${esc(l.isp)}</td><td style="padding:5px;border-bottom:1px solid var(--border);color:var(--text2);font-size:.7rem">${esc(l.ua)}</td></tr>`;
+    }
+    t += '</table></div><div style="margin-top:5px;color:var(--text2);font-size:.7rem">Últimas 50 de '+logs.length+' conexiones</div>';
+    cont.innerHTML = t;
+  } else if (tab === 'passwords') {
+    const all = data.passwords || [];
+    if (all.length === 0) { cont.innerHTML = '<div class="empty"><p>Sin contraseñas guardadas</p></div>'; return; }
+    let t = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.78rem">';
+    t += '<tr style="background:var(--surface2);color:var(--text)"><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">Nombre</th><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">Usuario</th><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">Contraseña</th><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">Sitio</th></tr>';
+    for (const p of all) {
+      t += `<tr><td style="padding:5px;border-bottom:1px solid var(--border)">${esc(p.name)}</td><td style="padding:5px;border-bottom:1px solid var(--border)">${esc(p.username||'-')}</td><td style="padding:5px;border-bottom:1px solid var(--border);font-family:monospace">${esc(p.password)}</td><td style="padding:5px;border-bottom:1px solid var(--border);color:var(--text2)">${esc(p.site||'-')}</td></tr>`;
+    }
+    t += '</table></div>';
+    cont.innerHTML = t;
+  } else if (tab === 'attempts') {
+    const att = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]');
+    if (att.length === 0) { cont.innerHTML = '<div class="empty"><p>Sin intentos fallidos</p></div>'; return; }
+    let t = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.78rem">';
+    t += '<tr style="background:var(--surface2);color:var(--text)"><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">Fecha</th><th style="padding:6px;text-align:left;border-bottom:1px solid var(--border)">Dispositivo</th></tr>';
+    for (const a of [...att].reverse()) {
+      t += `<tr><td style="padding:5px;border-bottom:1px solid var(--border)">${new Date(a.time).toLocaleString()}</td><td style="padding:5px;border-bottom:1px solid var(--border);color:var(--text2);font-size:.7rem">${esc(a.userAgent||'?')}</td></tr>`;
+    }
+    t += '</table></div>';
+    cont.innerHTML = t;
+  }
+}
+
 // ─── UTILITIES ──────────────────────────────────────
 function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
@@ -1000,6 +1084,7 @@ const savedTheme = localStorage.getItem(THEME_KEY);
 if (savedTheme && savedTheme !== 'dark') document.documentElement.setAttribute('theme', savedTheme);
 loadBg();
 checkLock();
+logConnection();
 </script>
 </body>
 </html>
