@@ -177,6 +177,7 @@ header .stats span{display:flex;align-items:center;gap:2px}
       </div>
       <div class="actions">
         <button onclick="toggleSettings()">⚙️</button>
+        <button onclick="showAnnouncements()" id="annBtn">📢 <span id="annBadge" style="display:none">•</span></button>
         <button onclick="showAdmin()">🛡️ Admin</button>
         <button onclick="exportJSON()">📤 JSON</button>
         <button onclick="exportCSV()">📤 CSV</button>
@@ -252,6 +253,7 @@ const ALERT_DISMISS_KEY = 'vault_alert_dismissed';
 const OLD_LOCK_KEY = 'vault_lock';
 const OLD_DATA_KEY = 'vault_data';
 const CONN_LOG_KEY = 'vault_conns';
+const SEEN_ANNOUNCE_KEY = 'vault_seen_announce';
 
 let dataKey = null;
 let vaultUser = '';
@@ -322,6 +324,7 @@ function checkLock() {
     screen.classList.remove('show');
     document.getElementById('userGreeting').textContent = vaultUser ? '👋 '+vaultUser : '';
     document.getElementById('adminBadge').style.display = isAdmin ? 'inline' : 'none';
+    checkNewAnnouncements();
   } else {
     screen.classList.add('show');
     if (hasOldData()) {
@@ -985,6 +988,48 @@ function importData() {
   input.click();
 }
 
+// ─── ANNOUNCEMENTS ────────────────────────────────
+let allAnnouncements = [];
+
+async function fetchAnnouncements() {
+  try {
+    const res = await fetch('/announcements.json?'+Date.now());
+    allAnnouncements = await res.json();
+  } catch(e) { allAnnouncements = []; }
+}
+
+function checkNewAnnouncements() {
+  const seen = JSON.parse(localStorage.getItem(SEEN_ANNOUNCE_KEY) || '[]');
+  const badge = document.getElementById('annBadge');
+  const hasNew = allAnnouncements.some(a => !seen.includes(a.id));
+  badge.style.display = hasNew ? 'inline' : 'none';
+}
+
+function showAnnouncements() {
+  if (!dataKey) { toast('Primero desbloqueá'); return; }
+  const seen = JSON.parse(localStorage.getItem(SEEN_ANNOUNCE_KEY) || '[]');
+  const ids = allAnnouncements.map(a => a.id);
+  localStorage.setItem(SEEN_ANNOUNCE_KEY, JSON.stringify(ids));
+  checkNewAnnouncements();
+
+  const c = document.getElementById('modalContent');
+  let html = '<div style="max-width:500px"><h2>📢 Actualizaciones</h2>';
+  if (allAnnouncements.length === 0) html += '<div class="empty"><p>Sin novedades</p></div>';
+  for (const a of allAnnouncements) {
+    const color = a.type === 'info' ? 'var(--accent)' : a.type === 'warning' ? '#ff9800' : '#4caf50';
+    html += `<div style="background:var(--surface2);border-radius:10px;padding:12px;margin:8px 0;border-left:4px solid ${color}">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <strong style="color:${color}">${esc(a.title)}</strong>
+        <span style="font-size:.7rem;color:var(--text2)">${a.date||''}</span>
+      </div>
+      <div style="font-size:.85rem;color:var(--text);line-height:1.5">${esc(a.content)}</div>
+    </div>`;
+  }
+  html += '<div class="btn-row"><button class="btn-cancel" onclick="closeModal()">Cerrar</button></div></div>';
+  c.innerHTML = html;
+  document.getElementById('modal').classList.add('show');
+}
+
 // ─── ADMIN ──────────────────────────────────────────
 function logConnection() {
   try {
@@ -1091,6 +1136,7 @@ if (savedTheme && savedTheme !== 'dark') document.documentElement.setAttribute('
 loadBg();
 checkLock();
 logConnection();
+fetchAnnouncements().then(() => { if (dataKey) checkNewAnnouncements(); });
 </script>
 </body>
 </html>
