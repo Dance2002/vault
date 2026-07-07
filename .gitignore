@@ -5,3 +5,6 @@ data/
 clients/
 .env
 .env.*
+
+.vercel
+.env*
