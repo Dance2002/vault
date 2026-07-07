@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
-<title>Vault v1.1 - Gestor Personal</title>
+<title>Vault v1.3 - Gestor Personal</title>
 <link rel="manifest" href="/manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Vault">
@@ -178,6 +178,7 @@ header .stats span{display:flex;align-items:center;gap:2px}
       <div class="actions">
         <button onclick="toggleSettings()">⚙️</button>
         <button onclick="exportJSON()">📤 JSON</button>
+        <button onclick="exportCSV()">📤 CSV</button>
         <button onclick="importData()">📥</button>
         <button onclick="lock()" title="Cerrar">🔒</button>
       </div>
@@ -937,6 +938,20 @@ function exportJSON() {
   a.click();
   URL.revokeObjectURL(a.href);
   toast('📤 JSON exportado');
+}
+
+function exportCSV() {
+  if (!data || data.passwords.length === 0) { toast('No hay contraseñas'); return; }
+  const rows = [['Nombre','Sitio','Usuario','Contraseña','Etiquetas']];
+  for (const p of data.passwords) { rows.push([p.name||'', p.site||'', p.username||'', p.password||'', (p.tags||[]).join(';')]); }
+  const csv = rows.map(r => r.map(c => '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'passwords_'+new Date().toISOString().slice(0,10)+'.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('📤 CSV exportado');
 }
 
 function importData() {
