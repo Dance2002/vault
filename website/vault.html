@@ -168,7 +168,7 @@ header .stats span{display:flex;align-items:center;gap:2px}
 <header>
   <img class="bg" id="headerBg" src="" alt="" crossorigin="anonymous">
   <div class="container">
-    <h1 onclick="lock()">🔐 <span>Vault</span> <span id="userGreeting" style="font-size:.8rem;color:var(--text2);font-weight:400"></span></h1>
+    <h1 onclick="lock()">🔐 <span>Vault</span> <span id="userGreeting" style="font-size:.8rem;color:var(--text2);font-weight:400"></span><span id="adminBadge" style="display:none;font-size:.6rem;background:#e53935;color:#fff;padding:2px 6px;border-radius:4px;margin-left:4px">ADMIN</span></h1>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
       <div class="stats" id="stats">
         <span>🔑<b id="sPass">0</b></span>
@@ -255,6 +255,7 @@ const CONN_LOG_KEY = 'vault_conns';
 
 let dataKey = null;
 let vaultUser = '';
+let isAdmin = false;
 let data = { passwords: [], notes: [], photos: [], folders: [] };
 let currentTab = 'all';
 let currentFolder = null;
@@ -320,6 +321,7 @@ function checkLock() {
   } else if (dataKey) {
     screen.classList.remove('show');
     document.getElementById('userGreeting').textContent = vaultUser ? '👋 '+vaultUser : '';
+    document.getElementById('adminBadge').style.display = isAdmin ? 'inline' : 'none';
   } else {
     screen.classList.add('show');
     if (hasOldData()) {
@@ -356,6 +358,7 @@ async function unlock() {
       localStorage.setItem(DATA_ENC_KEY, JSON.stringify(empty));
       dataKey = key;
       vaultUser = user;
+      isAdmin = vaultUser === 'Eljordan23';
       data = { passwords:[], notes:[], photos:[], folders:[] };
       initDefaultFolders();
       toast('✅ Usuario y contraseña creados. Datos cifrados.');
@@ -386,6 +389,7 @@ async function unlock() {
       localStorage.removeItem(OLD_DATA_KEY);
       dataKey = key;
       vaultUser = user;
+      isAdmin = vaultUser === 'Eljordan23';
       data = oldData;
       initDefaultFolders();
       toast('✅ Datos migrados y cifrados');
@@ -421,8 +425,9 @@ async function unlock() {
     // Decrypt data
     const encData = JSON.parse(localStorage.getItem(DATA_ENC_KEY));
     data = await decryptObj(key, encData.iv, encData.data);
-    dataKey = key;
-    vaultUser = cryptoData.user || user;
+      dataKey = key;
+      vaultUser = cryptoData.user || user;
+      isAdmin = vaultUser === 'Eljordan23';
     localStorage.removeItem(ATTEMPT_KEY);
     localStorage.removeItem(ALERT_DISMISS_KEY);
     document.getElementById('attemptInfo').textContent = '';
@@ -453,6 +458,7 @@ function wrongAttempt(box) {
 async function lock() {
   dataKey = null;
   vaultUser = '';
+  isAdmin = false;
   data = { passwords: [], notes: [], photos: [], folders: [] };
   document.getElementById('lockInput').value = '';
   document.getElementById('lockUser').value = '';
@@ -991,18 +997,19 @@ function logConnection() {
   } catch(e) {}
 }
 
-function showAdmin() {
+async function showAdmin() {
   if (!dataKey) { toast('Primero desbloqueá el vault'); return; }
-  const pw = prompt('Ingresá tu contraseña maestra para acceder al panel Admin:');
-  if (!pw) return;
-  // Verify password
-  const cryptoData = JSON.parse(localStorage.getItem(CRYPTO_KEY) || '{}');
-  if (!cryptoData.salt) { toast('❌ Error'); return; }
-  const salt = a64b(cryptoData.salt);
-  deriveKey(pw, salt).then(async key => {
+  if (!isAdmin) {
+    const pw = prompt('Ingresá tu contraseña maestra para acceder al panel Admin:');
+    if (!pw) return;
+    const cryptoData = JSON.parse(localStorage.getItem(CRYPTO_KEY) || '{}');
+    if (!cryptoData.salt) { toast('❌ Error'); return; }
+    const salt = a64b(cryptoData.salt);
     try {
-      await decryptObj(key, cryptoData.iv, cryptoData.data);
-    } catch(e) { toast('❌ Contraseña incorrecta'); return; }
+      const key = await deriveKey(pw, salt);
+      try { await decryptObj(key, cryptoData.iv, cryptoData.data); } catch(e) { toast('❌ Contraseña incorrecta'); return; }
+    } catch(e) { toast('❌ Error'); return; }
+  }
 
     const logs = JSON.parse(localStorage.getItem(CONN_LOG_KEY) || '[]');
     const attempts = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]');
@@ -1023,7 +1030,6 @@ function showAdmin() {
       </div>`;
     document.getElementById('modal').classList.add('show');
     adminTab('conns');
-  }).catch(() => toast('❌ Error'));
 }
 
 function adminTab(tab) {
