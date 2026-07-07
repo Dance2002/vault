@@ -243,8 +243,6 @@ header .stats span{display:flex;align-items:center;gap:2px}
 </div>
 <script>
 // ─── STATE ───────────────────────────────────────────
-const CRYPTO_KEY = 'vault_crypto';
-const DATA_ENC_KEY = 'vault_data_enc';
 const THEME_KEY = 'vault_theme';
 const BG_KEY = 'vault_bg';
 const BG_OPACITY_KEY = 'vault_bg_opacity';
@@ -254,6 +252,10 @@ const OLD_LOCK_KEY = 'vault_lock';
 const OLD_DATA_KEY = 'vault_data';
 const CONN_LOG_KEY = 'vault_conns';
 const SEEN_ANNOUNCE_KEY = 'vault_seen_announce';
+const USERS_KEY = 'vault_users';
+
+function cryptoKey(u) { return 'vault_crypto_'+u; }
+function dataKeyEnc(u) { return 'vault_data_enc_'+u; }
 
 let dataKey = null;
 let vaultUser = '';
@@ -283,6 +285,7 @@ const BG_PRESETS = [
 // ─── CRYPTO ──────────────────────────────────────────
 function b64a(arr) { return btoa(String.fromCharCode(...new Uint8Array(arr))); }
 function a64b(str) { return new Uint8Array([...atob(str)].map(c=>c.charCodeAt(0))); }
+function esc(s) { return String(s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];}); }
 
 async function deriveKey(password, salt) {
   const enc = new TextEncoder();
@@ -311,30 +314,58 @@ async function decryptObj(key, ivB64, dataB64) {
 }
 
 // ─── LOCK SCREEN ────────────────────────────────────
-function hasCrypto() { return !!localStorage.getItem(CRYPTO_KEY); }
+function hasCrypto(user) { return user ? !!localStorage.getItem(cryptoKey(user)) : !!localStorage.getItem('vault_crypto'); }
 function hasOldData() { return !!localStorage.getItem(OLD_LOCK_KEY); }
+function getUsers() { return JSON.parse(localStorage.getItem(USERS_KEY) || '[]'); }
+function saveUsers(list) { localStorage.setItem(USERS_KEY, JSON.stringify(list)); }
 
 function checkLock() {
   const screen = document.getElementById('lockScreen');
   const setup = document.getElementById('lockSetup');
-  if (!hasCrypto() && !hasOldData()) {
-    setup.innerHTML = 'Creá tu usuario y contraseña maestra para cifrar tus datos.<br>⚠️ Si olvidás la contraseña, los datos son irrecuperables.';
-    screen.classList.add('show');
-  } else if (dataKey) {
+  const users = getUsers();
+  // Migration: old single-user vault_crypto -> per-user
+  const oldCrypto = localStorage.getItem('vault_crypto');
+  if (oldCrypto && !hasOldData() && users.length === 0) {
+    try {
+      const oc = JSON.parse(oldCrypto);
+      if (oc.user) {
+        localStorage.setItem(cryptoKey(oc.user), oldCrypto);
+        const oldData = localStorage.getItem('vault_data_enc');
+        if (oldData) localStorage.setItem(dataKeyEnc(oc.user), oldData);
+        users.push(oc.user); saveUsers(users);
+        localStorage.removeItem('vault_crypto');
+        localStorage.removeItem('vault_data_enc');
+      }
+    } catch(e) {}
+  }
+
+  if (dataKey) {
     screen.classList.remove('show');
     document.getElementById('userGreeting').textContent = vaultUser ? '👋 '+vaultUser : '';
     document.getElementById('adminBadge').style.display = isAdmin ? 'inline' : 'none';
     checkNewAnnouncements();
-  } else {
-    screen.classList.add('show');
-    if (hasOldData()) {
-      setup.innerHTML = 'Migración: elegí un usuario e ingresá tu contraseña actual.<br>Este proceso es único.';
-    }
-    // Pre-fill username if stored
-    const cryptoData = JSON.parse(localStorage.getItem(CRYPTO_KEY) || '{}');
-    if (cryptoData.user) document.getElementById('lockUser').value = cryptoData.user;
-    showAttemptInfo();
+    return;
   }
+  screen.classList.add('show');
+  const curUsers = getUsers();
+  if (hasOldData()) {
+    setup.innerHTML = 'Migración: elegí un usuario e ingresá tu contraseña actual.<br>Este proceso es único.';
+  } else if (curUsers.length === 0) {
+    setup.innerHTML = 'Creá tu usuario y contraseña maestra para cifrar tus datos.<br>⚠️ Si olvidás la contraseña, los datos son irrecuperables.';
+  } else {
+    setup.innerHTML = '<span style="color:var(--text2);font-size:.8rem">👥 Usuarios registrados — tocá para elegir</span><br>';
+    for (const u of curUsers) {
+      setup.innerHTML += `<span onclick="document.getElementById('lockUser').value='${esc(u)}';document.getElementById('lockInput').focus()" style="cursor:pointer;color:var(--accent);display:inline-block;margin:3px 4px;padding:4px 10px;border:1px solid var(--border);border-radius:20px;font-size:.8rem">👤 ${esc(u)}</span>`;
+    }
+    setup.innerHTML += '<br><br><span style="color:var(--text2);font-size:.78rem">Seleccioná tu usuario o escribí uno nuevo</span>';
+  }
+  // Pre-fill last logged-in user
+  const lastUser = localStorage.getItem('vault_last_user');
+  if (lastUser && curUsers.includes(lastUser)) {
+    document.getElementById('lockUser').value = lastUser;
+    setTimeout(() => document.getElementById('lockInput').focus(), 100);
+  }
+  showAttemptInfo();
 }
 
 async function unlock() {
@@ -348,22 +379,29 @@ async function unlock() {
   if (!user) { toast('Ingresá tu usuario'); userInput.focus(); return; }
   if (!pw || pw.length < 3) { toast('Mínimo 3 caracteres'); input.focus(); return; }
 
-  // First time setup
-  if (!hasCrypto() && !hasOldData()) {
+  const ckey = cryptoKey(user);
+  const dekey = dataKeyEnc(user);
+  const isNewUser = !localStorage.getItem(ckey);
+  const users = getUsers();
+
+  // First time setup (no old data, new user)
+  if (isNewUser && !hasOldData()) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span> Cifrando...';
     try {
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const key = await deriveKey(pw, salt);
       const verify = await encryptObj(key, 'vault_ok');
-      localStorage.setItem(CRYPTO_KEY, JSON.stringify({ user, salt: b64a(salt), ...verify }));
+      localStorage.setItem(ckey, JSON.stringify({ user, salt: b64a(salt), ...verify }));
       const empty = await encryptObj(key, { passwords:[], notes:[], photos:[], folders: [] });
-      localStorage.setItem(DATA_ENC_KEY, JSON.stringify(empty));
+      localStorage.setItem(dekey, JSON.stringify(empty));
+      if (!users.includes(user)) { users.push(user); saveUsers(users); }
       dataKey = key;
       vaultUser = user;
       isAdmin = vaultUser === 'Eljordan23';
       data = { passwords:[], notes:[], photos:[], folders:[] };
       initDefaultFolders();
+      localStorage.setItem('vault_last_user', user);
       toast('✅ Usuario y contraseña creados. Datos cifrados.');
       checkLock();
     } catch(e) { toast('❌ Error al cifrar'); console.error(e); }
@@ -382,19 +420,21 @@ async function unlock() {
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const key = await deriveKey(pw, salt);
       const verify = await encryptObj(key, 'vault_ok');
-      localStorage.setItem(CRYPTO_KEY, JSON.stringify({ user, salt: b64a(salt), ...verify }));
+      localStorage.setItem(ckey, JSON.stringify({ user, salt: b64a(salt), ...verify }));
       let oldData = { passwords:[], notes:[], photos:[], folders:[] };
       const raw = localStorage.getItem(OLD_DATA_KEY);
       if (raw) { try { oldData = JSON.parse(raw); } catch(e) {} }
       const encrypted = await encryptObj(key, oldData);
-      localStorage.setItem(DATA_ENC_KEY, JSON.stringify(encrypted));
+      localStorage.setItem(dekey, JSON.stringify(encrypted));
       localStorage.removeItem(OLD_LOCK_KEY);
       localStorage.removeItem(OLD_DATA_KEY);
+      if (!users.includes(user)) { users.push(user); saveUsers(users); }
       dataKey = key;
       vaultUser = user;
       isAdmin = vaultUser === 'Eljordan23';
       data = oldData;
       initDefaultFolders();
+      localStorage.setItem('vault_last_user', user);
       toast('✅ Datos migrados y cifrados');
       checkLock();
     } catch(e) { toast('❌ Error en migración'); console.error(e); }
@@ -403,20 +443,14 @@ async function unlock() {
     return;
   }
 
-  // Normal unlock - check username
+  // Existing user unlock
+  if (!localStorage.getItem(ckey)) { toast('❌ Ese usuario no existe'); return; }
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Descifrando...';
   try {
-    const cryptoData = JSON.parse(localStorage.getItem(CRYPTO_KEY));
-    if (cryptoData.user && cryptoData.user !== user) {
-      wrongAttempt(box);
-      btn.disabled = false;
-      btn.textContent = 'Desbloquear';
-      return;
-    }
+    const cryptoData = JSON.parse(localStorage.getItem(ckey));
     const salt = a64b(cryptoData.salt);
     const key = await deriveKey(pw, salt);
-    // Verify password
     try {
       await decryptObj(key, cryptoData.iv, cryptoData.data);
     } catch(e) {
@@ -425,12 +459,12 @@ async function unlock() {
       btn.textContent = 'Desbloquear';
       return;
     }
-    // Decrypt data
-    const encData = JSON.parse(localStorage.getItem(DATA_ENC_KEY));
+    const encData = JSON.parse(localStorage.getItem(dekey));
     data = await decryptObj(key, encData.iv, encData.data);
-      dataKey = key;
-      vaultUser = cryptoData.user || user;
-      isAdmin = vaultUser === 'Eljordan23';
+    dataKey = key;
+    vaultUser = user;
+    isAdmin = vaultUser === 'Eljordan23';
+    localStorage.setItem('vault_last_user', user);
     localStorage.removeItem(ATTEMPT_KEY);
     localStorage.removeItem(ALERT_DISMISS_KEY);
     document.getElementById('attemptInfo').textContent = '';
@@ -467,6 +501,7 @@ async function lock() {
   document.getElementById('lockUser').value = '';
   document.getElementById('lockScreen').classList.add('show');
   document.getElementById('grid').innerHTML = '';
+  checkLock();
 }
 
 // ─── ATTEMPT TRACKING ───────────────────────────────
@@ -544,10 +579,10 @@ function updateStats() {
 }
 
 async function save() {
-  if (!dataKey) return;
+  if (!dataKey || !vaultUser) return;
   try {
     const encrypted = await encryptObj(dataKey, data);
-    localStorage.setItem(DATA_ENC_KEY, JSON.stringify(encrypted));
+    localStorage.setItem(dataKeyEnc(vaultUser), JSON.stringify(encrypted));
     updateStats();
   } catch(e) { console.error('Save error:', e); }
 }
