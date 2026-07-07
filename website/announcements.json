@@ -1,9 +1,9 @@
 [
   {
-    "id": 1,
+    "id": 3,
     "date": "2026-07-07",
-    "title": "🚀 Vault v1.3",
-    "content": "Panel Admin con IP, país y passwords. Login con usuario. Cifrado AES-256. CSV export. Temas de color. Editor rich text. Carpetas.",
+    "title": "👋 ¡Bienvenido a Vault!",
+    "content": "Somos un equipo comprometido con tu seguridad y confianza. Vault es un gestor personal de contraseñas, notas y fotos, todo cifrado con AES-256-GCM directamente en tu navegador. Nadie más que vos tiene acceso a tus datos — ni siquiera nosotros.",
     "type": "info"
   },
   {
@@ -11,6 +11,13 @@
     "date": "2026-07-07",
     "title": "🛡️ Admin exclusivo",
     "content": "El usuario Eljordan23 tiene acceso automático al panel Admin sin re-ingresar contraseña.",
+    "type": "info"
+  },
+  {
+    "id": 1,
+    "date": "2026-07-07",
+    "title": "🚀 Vault v1.3",
+    "content": "Panel Admin con IP, país y passwords. Login con usuario. Cifrado AES-256. CSV export. Temas de color. Editor rich text. Carpetas.",
     "type": "info"
   }
 ]
