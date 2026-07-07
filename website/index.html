@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsAI Bot - Atención Inteligente para tu Negocio</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a1a2e; scroll-behavior: smooth; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+
+    /* Header */
+    header { background: #075e54; color: white; padding: 1rem 0; position: fixed; width: 100%; top: 0; z-index: 100; }
+    header .container { display: flex; justify-content: space-between; align-items: center; }
+    header h1 { font-size: 1.5rem; }
+    header nav a { color: white; text-decoration: none; margin-left: 1.5rem; font-size: 0.9rem; }
+    header nav a:hover { text-decoration: underline; }
+
+    /* Hero */
+    .hero { background: linear-gradient(135deg, #075e54, #128c7e); color: white; padding: 8rem 0 4rem; text-align: center; }
+    .hero h2 { font-size: 2.5rem; margin-bottom: 1rem; }
+    .hero p { font-size: 1.2rem; max-width: 600px; margin: 0 auto 2rem; opacity: 0.9; }
+    .hero .btn { background: #25d366; color: white; padding: 1rem 2.5rem; border-radius: 50px; text-decoration: none; font-size: 1.1rem; font-weight: 600; display: inline-block; transition: 0.3s; }
+    .hero .btn:hover { background: #1da851; transform: scale(1.05); }
+
+    /* Features */
+    .features { padding: 4rem 0; background: #f7f9fc; }
+    .features h3 { text-align: center; font-size: 2rem; margin-bottom: 3rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2rem; }
+    .card { background: white; border-radius: 12px; padding: 2rem; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .card .icon { font-size: 2.5rem; margin-bottom: 1rem; }
+    .card h4 { margin-bottom: 0.5rem; }
+    .card p { color: #666; font-size: 0.9rem; line-height: 1.5; }
+
+    /* How it works */
+    .how { padding: 4rem 0; }
+    .how h3 { text-align: center; font-size: 2rem; margin-bottom: 3rem; }
+    .steps { display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap; }
+    .step { text-align: center; max-width: 250px; }
+    .step .num { background: #075e54; color: white; width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; margin: 0 auto 1rem; }
+    .step h4 { margin-bottom: 0.5rem; }
+    .step p { color: #666; font-size: 0.9rem; }
+
+    /* Pricing */
+    .pricing { padding: 4rem 0; background: #f7f9fc; }
+    .pricing h3 { text-align: center; font-size: 2rem; margin-bottom: 3rem; }
+    .plans { display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap; }
+    .plan { background: white; border-radius: 12px; padding: 2rem; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.08); flex: 1; min-width: 280px; max-width: 320px; }
+    .plan.featured { border: 2px solid #075e54; transform: scale(1.05); }
+    .plan h4 { font-size: 1.3rem; margin-bottom: 1rem; }
+    .plan .price { font-size: 2.5rem; font-weight: 700; color: #075e54; margin-bottom: 1rem; }
+    .plan .price span { font-size: 1rem; color: #666; }
+    .plan ul { list-style: none; text-align: left; margin-bottom: 1.5rem; }
+    .plan ul li { padding: 0.4rem 0; font-size: 0.9rem; }
+    .plan ul li::before { content: '✅ '; }
+    .plan .btn { background: #075e54; color: white; padding: 0.8rem 2rem; border-radius: 50px; text-decoration: none; font-weight: 600; display: inline-block; transition: 0.3s; }
+    .plan .btn:hover { background: #054d44; }
+
+    /* Contact */
+    .contact { padding: 4rem 0; text-align: center; }
+    .contact h3 { font-size: 2rem; margin-bottom: 1rem; }
+    .contact p { color: #666; margin-bottom: 2rem; }
+    .contact .btn { background: #25d366; color: white; padding: 1rem 2.5rem; border-radius: 50px; text-decoration: none; font-size: 1.1rem; font-weight: 600; display: inline-block; transition: 0.3s; }
+    .contact .btn:hover { background: #1da851; }
+
+    footer { background: #075e54; color: white; text-align: center; padding: 1.5rem 0; font-size: 0.9rem; }
+
+    @media (max-width: 768px) {
+      .hero h2 { font-size: 1.8rem; }
+      header nav a { margin-left: 1rem; font-size: 0.8rem; }
+      .plan.featured { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>🤖 WhatsAI Bot</h1>
+      <nav>
+        <a href="#features">Funciones</a>
+        <a href="#how">Cómo funciona</a>
+        <a href="#pricing">Planes</a>
+        <a href="#contact">Contacto</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container">
+      <h2>Tu negocio en WhatsApp con Inteligencia Artificial</h2>
+      <p>Automatiza la atención al cliente, muestra tu catálogo y toma pedidos automáticamente. Sin complicaciones. Sin Meta.</p>
+      <a href="#contact" class="btn">📱 Quiero el bot</a>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="container">
+      <h3>¿Qué puede hacer por tu negocio?</h3>
+      <div class="grid">
+        <div class="card">
+          <div class="icon">🤖</div>
+          <h4>IA Inteligente</h4>
+          <p>Responde preguntas de tus clientes automáticamente usando la misma tecnología que ChatGPT.</p>
+        </div>
+        <div class="card">
+          <div class="icon">📦</div>
+          <h4>Catálogo de Productos</h4>
+          <p>Muestra tus productos con precios y descripciones cuando el cliente los pida.</p>
+        </div>
+        <div class="card">
+          <div class="icon">📋</div>
+          <h4>Toma de Pedidos</h4>
+          <p>Recibe pedidos directamente por WhatsApp sin intervención humana.</p>
+        </div>
+        <div class="card">
+          <div class="icon">📊</div>
+          <h4>Panel de Control</h4>
+          <p>Administra productos, revisa pedidos y cambia estados desde un panel web.</p>
+        </div>
+        <div class="card">
+          <div class="icon">👤</div>
+          <h4>Derivación a Humano</h4>
+          <p>Si el cliente lo pide, el bot te avisa para que atiendas personalmente.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🔌</div>
+          <h4>Sin Meta API</h4>
+          <p>No necesitas cuenta business ni aprobación de Meta. Solo escaneas un QR.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" id="how">
+    <div class="container">
+      <h3>Cómo funciona</h3>
+      <div class="steps">
+        <div class="step">
+          <div class="num">1</div>
+          <h4>Escanea el QR</h4>
+          <p>Vinculas el WhatsApp de tu negocio escaneando un código QR desde tu celular.</p>
+        </div>
+        <div class="step">
+          <div class="num">2</div>
+          <h4>Carga tus productos</h4>
+          <p>Agrega tu catálogo desde el panel web. Precios, descripciones y categorías.</p>
+        </div>
+        <div class="step">
+          <div class="num">3</div>
+          <h4>Listo, funciona solo</h4>
+          <p>El bot atiende a tus clientes 24/7, muestra productos y toma pedidos.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pricing" id="pricing">
+    <div class="container">
+      <h3>Planes para tu negocio</h3>
+      <div class="plans">
+        <div class="plan">
+          <h4>Básico</h4>
+          <div class="price">$15<span>/mes</span></div>
+          <ul>
+            <li>Atención con IA</li>
+            <li>Respuestas personalizadas</li>
+            <li>Derivación a humano</li>
+            <li>Soporte por chat</li>
+          </ul>
+          <a href="#contact" class="btn">Lo quiero</a>
+        </div>
+        <div class="plan featured">
+          <h4>Profesional</h4>
+          <div class="price">$30<span>/mes</span></div>
+          <ul>
+            <li>Todo lo del Básico</li>
+            <li>Catálogo de productos</li>
+            <li>Toma de pedidos</li>
+            <li>Panel admin web</li>
+            <li>Soporte prioritario</li>
+          </ul>
+          <a href="#contact" class="btn">Lo quiero</a>
+        </div>
+        <div class="plan">
+          <h4>Premium</h4>
+          <div class="price">$50<span>/mes</span></div>
+          <ul>
+            <li>Todo lo del Profesional</li>
+            <li>Múltiples WhatsApp</li>
+            <li>Reportes de ventas</li>
+            <li>Personalización total</li>
+            <li>Soporte 24/7</li>
+          </ul>
+          <a href="#contact" class="btn">Lo quiero</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="contact" id="contact">
+    <div class="container">
+      <h3>¿Listo para automatizar tu negocio?</h3>
+      <p>Contáctame directo por WhatsApp y te lo configuro en minutos.</p>
+      <a href="https://wa.me/1234567890?text=Quiero%20el%20bot%20para%20mi%20negocio" class="btn" target="_blank">💬 Escribeme por WhatsApp</a>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <p>© 2026 WhatsAI Bot — Atención inteligente para WhatsApp</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Ciudad Abandonada</title>
+<style>
+* { margin: 0; padding: 0; }
+body { background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: monospace; overflow: hidden; }
+canvas { border: 2px solid #333; cursor: crosshair; }
+#ui { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); color: white; font-size: 1rem; text-align: center; pointer-events: none; display: flex; gap: 15px; z-index: 5; }
+#ui span { background: rgba(0,0,0,0.6); padding: 4px 10px; border-radius: 6px; }
+#questLog { position: absolute; top: 60px; right: 15px; color: white; font-size: 0.8rem; background: rgba(0,0,0,0.7); padding: 10px; border-radius: 8px; min-width: 200px; pointer-events: none; }
+#questLog h3 { color: #ffd700; margin-bottom: 5px; font-size: 0.9rem; }
+#questLog .q { padding: 3px 0; border-bottom: 1px solid #333; }
+#questLog .q .done { color: #44ff44; }
+#dialogue { display: none; position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.9); border: 1px solid #ffd700; border-radius: 10px; padding: 15px 25px; color: white; max-width: 500px; text-align: center; z-index: 10; }
+#dialogue .name { color: #ffd700; font-weight: bold; }
+#dialogue .text { margin: 10px 0; }
+#dialogue .btn { background: #444; border: none; padding: 5px 15px; border-radius: 5px; color: white; cursor: pointer; pointer-events: all; }
+#dialogue .btn:hover { background: #666; }
+#minimap { position: absolute; bottom: 15px; right: 15px; border: 1px solid #555; border-radius: 4px; pointer-events: none; opacity: 0.7; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <span>❤️ <span id="hp">100</span></span>
+  <span>🪙 <span id="coins">0</span></span>
+  <span>🏹 <span id="kills">0</span></span>
+  <span style="font-size:0.8rem;opacity:0.5">WASD mover | Click disparar | E hablar | ESC salir</span>
+</div>
+<div id="questLog"><h3>📋 Misiones</h3><div id="questList"><div class="q" style="opacity:0.5">Habla con un NPC para obtener misiones</div></div></div>
+<div id="dialogue">
+  <div class="name" id="dialName">NPC</div>
+  <div class="text" id="dialText">...</div>
+  <button class="btn" onclick="closeDialogue()">[E] Cerrar</button>
+</div>
+<canvas id="game"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = 900;
+canvas.height = 650;
+
+// World
+const WORLD_W = 2400;
+const WORLD_H = 2400;
+let camera = { x: 0, y: 0 };
+
+// Player
+const player = { x: 1200, y: 1200, size: 12, speed: 3.5, hp: 100, maxHp: 100, color: '#00ff88' };
+let keys = {};
+let mouseX = 0, mouseY = 0;
+let paused = false;
+let gameRunning = true;
+
+// Game objects
+let bullets = [];
+let enemies = [];
+let npcs = [];
+let coins = [];
+let particles = [];
+let floatingMsgs = [];
+let buildings = [];
+let roads = [];
+let trees = [];
+
+let kills = 0;
+let coinCount = 0;
+let time = 0;
+let dialogueOpen = false;
+let quests = [];
+let questIdCounter = 0;
+
+// Quest types
+const QUEST_TEMPLATES = [
+  { name: 'Limpiar la zona', desc: 'Elimina enemigos cerca del refugio', obj: { type: 'kill', target: 5 }, reward: { coins: 20 }, npcText: 'Hay bichos rondando el refugio. ¿Puedes eliminar 5?', acceptText: '¡Gracias! Vuelve cuando termines.', doneText: 'Excelente trabajo, la zona está más segura.' },
+  { name: 'Recolectar suministros', desc: 'Consigue monedas para el campamento', obj: { type: 'coins', target: 30 }, reward: { coins: 15 }, npcText: 'Necesitamos suministros. ¿Puedes conseguir 30 monedas?', acceptText: 'Te esperamos con los brazos abiertos.', doneText: 'Perfecto, esto nos ayudará mucho.' },
+  { name: 'Cazar bandidos', desc: 'Elimina al líder bandido', obj: { type: 'kill', target: 8 }, reward: { coins: 30 }, npcText: 'Los bandidos nos están atacando. ¿Puedes eliminar 8?', acceptText: 'Ten cuidado, son peligrosos.', doneText: 'Eres un héroe. La ciudad está más segura.' },
+];
+
+// Mouse
+canvas.addEventListener('mousemove', e => { const r = canvas.getBoundingClientRect(); mouseX = e.clientX - r.left; mouseY = e.clientY - r.top; });
+canvas.addEventListener('mousedown', () => { if (!dialogueOpen) fire(); });
+canvas.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === 'e' || e.key === 'E') { if (dialogueOpen) closeDialogue(); else interactNPC(); }
+  if (e.key === 'Escape' && dialogueOpen) closeDialogue();
+});
+document.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+// Generate city
+function generateCity() {
+  buildings = [];
+  // Generate buildings in a grid with randomness
+  for (let i = 0; i < 60; i++) {
+    let x, y, w, h;
+    let attempts = 0;
+    do {
+      w = 40 + Math.random() * 80;
+      h = 40 + Math.random() * 80;
+      x = 50 + Math.random() * (WORLD_W - 100 - w);
+      y = 50 + Math.random() * (WORLD_H - 100 - h);
+      attempts++;
+    } while (attempts < 50 && buildings.some(b => Math.abs(b.x - x) < w + 30 && Math.abs(b.y - y) < h + 30));
+    const ruined = Math.random() > 0.3;
+    const color = ruined ? `hsl(${30 + Math.random() * 20}, 20%, ${25 + Math.random() * 20}%)` : `hsl(${30 + Math.random() * 20}, 30%, ${35 + Math.random() * 20}%)`;
+    buildings.push({ x, y, w, h, ruined, color, windows: Math.floor(Math.random() * 4) + 1 });
+  }
+
+  // Central plaza
+  buildings.push({ x: 1100, y: 1100, w: 200, h: 200, ruined: false, color: '#555', windows: 0, plaza: true });
+
+  // Roads (simple paths)
+  roads = [];
+  for (let i = 0; i < WORLD_W; i += 300) {
+    roads.push({ x: i, y: 0, w: 20, h: WORLD_H });
+  }
+  for (let i = 0; i < WORLD_H; i += 300) {
+    roads.push({ x: 0, y: i, w: WORLD_W, h: 20 });
+  }
+
+  // Trees/debris
+  trees = [];
+  for (let i = 0; i < 80; i++) {
+    trees.push({ x: Math.random() * WORLD_W, y: Math.random() * WORLD_H, size: 5 + Math.random() * 10 });
+  }
+}
+
+// NPCs
+function generateNPCs() {
+  const npcNames = ['Carlos', 'María', 'Pedro', 'Ana', 'Luis', 'Sofía', 'Diego', 'Elena', 'Jorge', 'Laura', 'Raúl', 'Cris'];
+  for (let i = 0; i < 8; i++) {
+    let x, y;
+    do {
+      x = 100 + Math.random() * (WORLD_W - 200);
+      y = 100 + Math.random() * (WORLD_H - 200);
+    } while (buildings.some(b => x > b.x - 10 && x < b.x + b.w + 10 && y > b.y - 10 && y < b.y + b.h + 10));
+    npcs.push({
+      id: i, x, y, size: 12, color: `hsl(${Math.random() * 360}, 60%, 60%)`,
+      name: npcNames[i % npcNames.length],
+      dialogue: null,
+      questGiven: null,
+      walkDir: Math.random() * Math.PI * 2,
+      walkTimer: 0,
+    });
+  }
+}
+
+function assignQuestToNPC(npc) {
+  const t = QUEST_TEMPLATES[npc.id % QUEST_TEMPLATES.length];
+  const q = { id: questIdCounter++, ...t, npcId: npc.id, progress: 0, done: false, active: false };
+  npc.dialogue = q;
+}
+
+function getWorldMouse() {
+  return { x: mouseX + camera.x, y: mouseY + camera.y };
+}
+
+function fire() {
+  const wm = getWorldMouse();
+  const dx = wm.x - player.x;
+  const dy = wm.y - player.y;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  if (dist === 0) return;
+  bullets.push({
+    x: player.x, y: player.y,
+    vx: (dx/dist) * 8, vy: (dy/dist) * 8,
+    life: 40, dmg: 1
+  });
+}
+
+function interactNPC() {
+  const wm = getWorldMouse();
+  let closest = null;
+  let minDist = 50;
+  for (const n of npcs) {
+    const d = Math.sqrt((n.x - player.x)**2 + (n.y - player.y)**2);
+    if (d < minDist) { minDist = d; closest = n; }
+  }
+  if (!closest) { floatingMsgs.push({ x: player.x, y: player.y - 30, text: 'No hay nadie cerca', life: 40, color: '#ff8888' }); return; }
+  openDialogue(closest);
+}
+
+function openDialogue(npc) {
+  dialogueOpen = true;
+  document.getElementById('dialogue').style.display = 'block';
+  document.getElementById('dialName').textContent = npc.name;
+
+  let quest = npc.dialogue;
+  if (!quest) {
+    document.getElementById('dialText').textContent = 'No tengo nada que ofrecerte hoy. Vuelve más tarde.';
+    return;
+  }
+
+  if (quest.done) {
+    document.getElementById('dialText').textContent = quest.doneText + ` (Recompensa: 🪙${quest.reward.coins})`;
+    return;
+  }
+
+  if (!quest.active) {
+    document.getElementById('dialText').textContent = quest.npcText;
+    document.querySelector('#dialogue .btn').textContent = '[E] Aceptar misión';
+    document.querySelector('#dialogue .btn').onclick = () => { acceptQuest(npc); };
+  } else {
+    const prog = getQuestProgress(quest);
+    if (prog >= quest.obj.target) {
+      document.getElementById('dialText').textContent = quest.doneText + ` 🪙+${quest.reward.coins}`;
+      document.querySelector('#dialogue .btn').textContent = '[E] Reclamar recompensa';
+      document.querySelector('#dialogue .btn').onclick = () => { completeQuest(npc); };
+    } else {
+      document.getElementById('dialText').textContent = `Vas ${prog}/${quest.obj.target}. ¡Sigue así!`;
+      document.querySelector('#dialogue .btn').textContent = '[E] Cerrar';
+      document.querySelector('#dialogue .btn').onclick = () => { closeDialogue(); };
+    }
+  }
+}
+
+function acceptQuest(npc) {
+  const q = npc.dialogue;
+  q.active = true;
+  q.progress = 0;
+  quests.push(q);
+  updateQuestLog();
+  floatingMsgs.push({ x: npc.x, y: npc.y - 20, text: '✅ Misión aceptada', life: 60, color: '#44ff44' });
+  closeDialogue();
+}
+
+function getQuestProgress(q) {
+  if (q.obj.type === 'kill') return kills;
+  if (q.obj.type === 'coins') return coinCount;
+  return 0;
+}
+
+function completeQuest(npc) {
+  const q = npc.dialogue;
+  coinCount += q.reward.coins;
+  q.done = true;
+  q.active = false;
+  floatingMsgs.push({ x: npc.x, y: npc.y - 20, text: `🎉 +${q.reward.coins} monedas`, life: 60, color: '#ffd700' });
+  quests = quests.filter(qu => qu.id !== q.id);
+  updateQuestLog();
+  closeDialogue();
+  document.getElementById('coins').textContent = coinCount;
+}
+
+function closeDialogue() {
+  dialogueOpen = false;
+  document.getElementById('dialogue').style.display = 'none';
+}
+
+function updateQuestLog() {
+  const el = document.getElementById('questList');
+  if (quests.length === 0) { el.innerHTML = '<div class="q" style="opacity:0.5">Habla con un NPC para obtener misiones</div>'; return; }
+  let html = '';
+  for (const q of quests) {
+    const prog = getQuestProgress(q);
+    const done = prog >= q.obj.target;
+    html += `<div class="q">${done ? '✅' : '📌'} ${q.name} <span class="${done?'done':''}">${prog}/${q.obj.target}</span></div>`;
+  }
+  el.innerHTML = html;
+}
+
+function spawnEnemy() {
+  let x, y;
+  const side = Math.floor(Math.random() * 4);
+  if (side === 0) { x = player.x + (Math.random()-0.5)*600; y = player.y - 400; }
+  if (side === 1) { x = player.x + 400; y = player.y + (Math.random()-0.5)*600; }
+  if (side === 2) { x = player.x + (Math.random()-0.5)*600; y = player.y + 400; }
+  if (side === 3) { x = player.x - 400; y = player.y + (Math.random()-0.5)*600; }
+  x = Math.max(20, Math.min(WORLD_W - 20, x));
+  y = Math.max(20, Math.min(WORLD_H - 20, y));
+  const size = 10 + Math.random() * 8;
+  enemies.push({ x, y, size, hp: Math.ceil(size/2), speed: 0.6 + Math.random() * 0.4, maxHp: Math.ceil(size/2) });
+}
+
+function spawnCoins(x, y, count) {
+  for (let i = 0; i < count; i++) {
+    coins.push({ x: x + (Math.random()-0.5)*30, y: y + (Math.random()-0.5)*30, life: 600 });
+  }
+}
+
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 3;
+    particles.push({ x, y, vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed, life: 20+Math.random()*15, color, size: 2+Math.random()*3 });
+  }
+}
+
+function update() {
+  if (!gameRunning || dialogueOpen) return;
+
+  // Player movement
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup']) dy = -1;
+  if (keys['s'] || keys['arrowdown']) dy = 1;
+  if (keys['a'] || keys['arrowleft']) dx = -1;
+  if (keys['d'] || keys['arrowright']) dx = 1;
+  if (dx && dy) { dx *= 0.707; dy *= 0.707; }
+  player.x += dx * player.speed;
+  player.y += dy * player.speed;
+  player.x = Math.max(player.size, Math.min(WORLD_W - player.size, player.x));
+  player.y = Math.max(player.size, Math.min(WORLD_H - player.size, player.y));
+
+  // Camera
+  camera.x = player.x - canvas.width/2;
+  camera.y = player.y - canvas.height/2;
+  camera.x = Math.max(0, Math.min(WORLD_W - canvas.width, camera.x));
+  camera.y = Math.max(0, Math.min(WORLD_H - canvas.height, camera.y));
+
+  // NPC walk
+  for (const n of npcs) {
+    n.walkTimer--;
+    if (n.walkTimer <= 0) { n.walkDir = Math.random() * Math.PI * 2; n.walkTimer = 60 + Math.random() * 100; }
+    n.x += Math.cos(n.walkDir) * 0.3;
+    n.y += Math.sin(n.walkDir) * 0.3;
+    n.x = Math.max(20, Math.min(WORLD_W-20, n.x));
+    n.y = Math.max(20, Math.min(WORLD_H-20, n.y));
+  }
+
+  // Bullets
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i]; b.x += b.vx; b.y += b.vy; b.life--;
+    if (b.life <= 0 || b.x < 0 || b.x > WORLD_W || b.y < 0 || b.y > WORLD_H) { bullets.splice(i,1); continue; }
+    let hit = false;
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      if (Math.sqrt((b.x-e.x)**2+(b.y-e.y)**2) < e.size+3) {
+        e.hp -= b.dmg;
+        spawnParticles(b.x, b.y, '#ffaa00', 5);
+        if (e.hp <= 0) {
+          spawnParticles(e.x, e.y, '#ff4444', 12);
+          spawnCoins(e.x, e.y, 1+Math.floor(Math.random()*3));
+          enemies.splice(j,1); kills++; updateQuestLog();
+        }
+        hit = true; break;
+      }
+    }
+    if (hit) bullets.splice(i,1);
+  }
+
+  // Enemies
+  for (const e of enemies) {
+    const d = Math.sqrt((player.x-e.x)**2+(player.y-e.y)**2);
+    if (d > 0) { e.x += (player.x-e.x)/d*e.speed; e.y += (player.y-e.y)/d*e.speed; }
+    if (d < player.size+e.size) {
+      player.hp -= 8;
+      spawnParticles(player.x, player.y, '#00ff88', 8);
+      enemies.splice(enemies.indexOf(e), 1);
+      if (player.hp <= 0) { player.hp = 0; gameOver(); }
+    }
+  }
+
+  // Coins
+  for (let i = coins.length - 1; i >= 0; i--) {
+    const c = coins[i];
+    if (Math.sqrt((player.x-c.x)**2+(player.y-c.y)**2) < player.size+8) {
+      coinCount++; spawnParticles(c.x, c.y, '#ffd700', 5);
+      coins.splice(i,1); updateQuestLog(); continue;
+    }
+    c.life--; if (c.life <= 0) coins.splice(i,1);
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy; p.vx *= 0.96; p.vy *= 0.96; p.life--;
+    if (p.life <= 0) particles.splice(i,1);
+  }
+
+  for (let i = floatingMsgs.length - 1; i >= 0; i--) {
+    const m = floatingMsgs[i];
+    m.y -= 0.4; m.life--;
+    if (m.life <= 0) floatingMsgs.splice(i,1);
+  }
+
+  time++;
+  if (time % 60 === 0 && enemies.length < 15) spawnEnemy();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Ground
+  ctx.fillStyle = '#2a2a1a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  ctx.translate(-camera.x, -camera.y);
+
+  // Roads
+  ctx.fillStyle = '#444';
+  for (const r of roads) ctx.fillRect(r.x, r.y, r.w, r.h);
+
+  // Buildings
+  for (const b of buildings) {
+    if (b.x + b.w < camera.x || b.x > camera.x + canvas.width || b.y + b.h < camera.y || b.y > camera.y + canvas.height) continue;
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+    if (b.ruined) {
+      // Broken windows
+      ctx.fillStyle = '#1a1a1a';
+      for (let i = 0; i < b.windows; i++) {
+        const wx = b.x + 10 + Math.random() * (b.w - 20);
+        const wy = b.y + 10 + Math.random() * (b.h - 20);
+        ctx.fillRect(wx, wy, 12, 15);
+        ctx.fillStyle = '#1a1a1a';
+      }
+      // Cracks
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(b.x+5, b.y+5); ctx.lineTo(b.x+b.w*0.3, b.y+b.h*0.2); ctx.lineTo(b.x+b.w*0.2, b.y+b.h*0.5); ctx.stroke();
+    } else if (!b.plaza) {
+      // Intact windows
+      ctx.fillStyle = '#6688aa';
+      for (let i = 0; i < b.windows; i++) {
+        const wx = b.x + 10 + i * (b.w - 20) / (b.windows + 1);
+        const wy = b.y + 15;
+        ctx.fillRect(wx, wy, 12, 15);
+        ctx.fillStyle = '#88aacc';
+      }
+    }
+  }
+
+  // Plaza center
+  ctx.fillStyle = '#555';
+  ctx.beginPath(); ctx.arc(1200, 1200, 100, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#666';
+  ctx.beginPath(); ctx.arc(1200, 1200, 60, 0, Math.PI*2); ctx.fill();
+
+  // Trees/debris
+  for (const t of trees) {
+    if (t.x < camera.x - 20 || t.x > camera.x + canvas.width + 20 || t.y < camera.y - 20 || t.y > camera.y + canvas.height + 20) continue;
+    ctx.fillStyle = '#3a5a3a';
+    ctx.beginPath(); ctx.arc(t.x, t.y, t.size, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#5a7a5a';
+    ctx.beginPath(); ctx.arc(t.x-2, t.y-2, t.size*0.6, 0, Math.PI*2); ctx.fill();
+  }
+
+  // Coins
+  for (const c of coins) {
+    ctx.fillStyle = '#ffd700';
+    ctx.shadowColor = '#ffd700';
+    ctx.shadowBlur = 6;
+    ctx.beginPath(); ctx.arc(c.x, c.y, 4, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // NPCs
+  for (const n of npcs) {
+    if (n.x < camera.x - 20 || n.x > camera.x + canvas.width + 20 || n.y < camera.y - 20 || n.y > camera.y + canvas.height + 20) continue;
+    ctx.fillStyle = n.color;
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.size, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'white';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(n.name, n.x, n.y - n.size - 8);
+    // Exclamation if has quest
+    if (n.dialogue && !n.dialogue.done) {
+      ctx.fillStyle = '#ffd700';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText('!', n.x + n.size + 5, n.y - 5);
+    }
+  }
+
+  // Enemies
+  for (const e of enemies) {
+    if (e.x < camera.x - 20 || e.x > camera.x + canvas.width + 20 || e.y < camera.y - 20 || e.y > camera.y + canvas.height + 20) continue;
+    ctx.fillStyle = '#ff4444';
+    ctx.shadowColor = '#ff4444';
+    ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.size, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#8a0000';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('☠', e.x, e.y + 4);
+  }
+
+  // Player
+  ctx.fillStyle = player.color;
+  ctx.shadowColor = player.color;
+  ctx.shadowBlur = 15;
+  ctx.beginPath(); ctx.arc(player.x, player.y, player.size, 0, Math.PI*2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Bullets
+  ctx.fillStyle = '#ffdd44';
+  ctx.shadowColor = '#ffdd44';
+  ctx.shadowBlur = 6;
+  for (const b of bullets) { ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI*2); ctx.fill(); }
+  ctx.shadowBlur = 0;
+
+  // Floating messages
+  for (const m of floatingMsgs) {
+    ctx.globalAlpha = Math.min(1, m.life/25);
+    ctx.fillStyle = m.color || '#fff';
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = 4;
+    ctx.fillText(m.text, m.x, m.y);
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+
+  // Crosshair
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(mouseX, mouseY, 8, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(mouseX-12, mouseY); ctx.lineTo(mouseX+12, mouseY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(mouseX, mouseY-12); ctx.lineTo(mouseX, mouseY+12); ctx.stroke();
+
+  // HUD
+  document.getElementById('hp').textContent = player.hp;
+  document.getElementById('coins').textContent = coinCount;
+  document.getElementById('kills').textContent = kills;
+}
+
+function gameOver() {
+  gameRunning = false;
+  document.getElementById('gameover').style.display = 'block';
+}
+// Add gameover div
+const gov = document.createElement('div');
+gov.id = 'gameover';
+gov.style.cssText = 'display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;background:rgba(0,0,0,0.85);padding:2rem 3rem;border-radius:12px;border:1px solid #ff4444;z-index:10;text-align:center';
+gov.innerHTML = '<h2 style="color:#ff4444;font-size:2rem">💀 HAS MUERTO</h2><p>Sobreviviste: <span id="finalTime">0</span>s</p><p>Monedas: <span id="finalCoins">0</span></p><button onclick="restart()" style="margin-top:1rem;padding:0.8rem 2rem;font-size:1rem;border:none;border-radius:8px;background:#ff4444;color:white;cursor:pointer">🔄 Jugar de nuevo</button>';
+document.body.appendChild(gov);
+
+function restart() {
+  player.x = 1200; player.y = 1200; player.hp = 100; player.maxHp = 100;
+  bullets = []; enemies = []; coins = []; particles = []; floatingMsgs = [];
+  kills = 0; coinCount = 0; time = 0; gameRunning = true; quests = [];
+  document.getElementById('gameover').style.display = 'none';
+  updateQuestLog();
+}
+
+// Init
+generateCity();
+generateNPCs();
+for (const n of npcs) assignQuestToNPC(n);
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+loop();
+</script>
+</body>
+</html>

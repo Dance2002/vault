@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Survival Game - Compañero</title>
+<style>
+* { margin: 0; padding: 0; }
+body { background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: monospace; overflow: hidden; }
+canvas { border: 2px solid #333; background: #1a1a2e; }
+#ui { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); color: white; font-size: 1.2rem; text-align: center; pointer-events: none; display: flex; gap: 20px; }
+#ui span { background: rgba(0,0,0,0.5); padding: 4px 12px; border-radius: 8px; }
+#shop { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); color: white; background: rgba(0,0,0,0.92); padding: 2rem; border-radius: 12px; border: 1px solid #ffd700; min-width: 340px; z-index: 10; text-align: center; max-height: 80vh; overflow-y: auto; }
+#shop h2 { color: #ffd700; margin-bottom: 1rem; }
+#shop .item { display: flex; justify-content: space-between; align-items: center; padding: 10px; margin: 5px 0; border: 1px solid #333; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+#shop .item:hover { border-color: #ffd700; background: #1a1a2e; }
+#shop .item .name { text-align: left; }
+#shop .item .name div:first-child { font-weight: bold; }
+#shop .item .name div:last-child { font-size: 0.75rem; opacity: 0.6; }
+#shop .item .cost { color: #ffd700; font-weight: bold; }
+#shop .close-btn { margin-top: 1rem; padding: 0.5rem 1.5rem; background: #444; border: none; color: white; border-radius: 6px; cursor: pointer; }
+#shop .close-btn:hover { background: #666; }
+#gameover { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); color: white; text-align: center; background: rgba(0,0,0,0.85); padding: 2rem 3rem; border-radius: 12px; border: 1px solid #ff4444; z-index: 10; }
+#gameover h2 { color: #ff4444; font-size: 2rem; }
+#gameover button { margin-top: 1rem; padding: 0.8rem 2rem; font-size: 1rem; border: none; border-radius: 8px; background: #ff4444; color: white; cursor: pointer; }
+#gameover button:hover { background: #cc3333; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <span>❤️ <span id="hp">100</span></span>
+  <span>⏱️ <span id="time">0</span>s</span>
+  <span>💀 <span id="kills">0</span></span>
+  <span>🪙 <span id="coins">0</span></span>
+  <span style="font-size:0.8rem;opacity:0.4">[Hold] Auto | [B] Tienda | [P] Pausa</span>
+</div>
+<div id="shop">
+  <h2>🏪 TIENDA</h2>
+  <div style="margin-bottom:1rem">🪙 <span id="shopCoins">0</span></div>
+  <div id="shopItems"></div>
+  <button class="close-btn" onclick="closeShop()">Cerrar [B]</button>
+</div>
+<div id="gameover">
+  <h2>💀 HAS MUERTO</h2>
+  <p>Sobreviviste: <span id="finalTime">0</span>s</p>
+  <p>Enemigos eliminados: <span id="finalKills">0</span></p>
+  <p>Monedas recolectadas: <span id="finalCoins">0</span></p>
+  <button onclick="restart()">🔄 Jugar de nuevo</button>
+</div>
+<canvas id="game"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = 800;
+canvas.height = 600;
+
+const player = { x: 400, y: 300, size: 15, speed: 3, hp: 100, maxHp: 100, color: '#00ff88' };
+let companion = { active: false, cooldown: 0, target: null, level: 0 };
+let bullets = [];
+let cBullets = []; // companion bullets
+let enemies = [];
+let coins = [];
+let particles = [];
+let kills = 0;
+let coinCount = 0;
+let time = 0;
+let gameRunning = true;
+let shopOpen = false;
+let keys = {};
+
+let mouseX = 400, mouseY = 300;
+let paused = false;
+let floatingMsgs = [];
+
+const SKINS = [
+  { name: 'Clásico 🟢', color: '#00ff88', cost: 0, owned: true },
+  { name: 'Fuego 🔥', color: '#ff4400', cost: 15, owned: false },
+  { name: 'Hielo ❄️', color: '#44ccff', cost: 15, owned: false },
+  { name: 'Rosa 🌸', color: '#ff44aa', cost: 15, owned: false },
+  { name: 'Oro 🟡', color: '#ffd700', cost: 25, owned: false },
+  { name: 'Neón 🟣', color: '#aa44ff', cost: 25, owned: false },
+  { name: 'Lava 🌋', color: '#ff8800', cost: 35, owned: false },
+  { name: 'Galaxia 🌌', color: '#8800ff', cost: 50, owned: false },
+];
+
+const UPGRADES = {
+  maxHp: { name: '❤️ Vida +20', desc: 'Aumenta vida máxima', cost: 10, level: 0, max: 5, apply: () => { player.maxHp += 20; player.hp = Math.min(player.hp + 20, player.maxHp); } },
+  speed: { name: '💨 Velocidad +0.3', desc: 'Te mueves más rápido', cost: 15, level: 0, max: 5, apply: () => { player.speed += 0.3; } },
+  dmg: { name: '⚡ Daño +1', desc: 'Disparos más fuertes', cost: 20, level: 0, max: 3, apply: () => {} },
+  firerate: { name: '🔫 Rate +', desc: 'Dispara más rápido', cost: 12, level: 0, max: 4, apply: () => {} },
+  companion: { name: '🤖 Compañero', desc: 'Te sigue y dispara solo', cost: 0, level: 0, max: 1, apply: () => { companion.active = true; companion.level = 1; } },
+  companionDmg: { name: '🤖 Daño compañero', desc: '+1 daño del compañero', cost: 20, level: 0, max: 3, apply: () => {} },
+  heal: { name: '💊 Curar +30', desc: 'Recupera 30 HP', cost: 8, level: 0, max: 99, apply: () => { player.hp = Math.min(player.hp + 30, player.maxHp); } },
+};
+let fireCooldown = 0;
+const BASE_FIRE_COOLDOWN = 15;
+
+document.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === 'b') toggleShop();
+  if (e.key.toLowerCase() === 'p' || e.key === 'Escape') { paused = !paused; }
+});
+let mouseDown = false;
+document.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+canvas.addEventListener('mousemove', e => { const r = canvas.getBoundingClientRect(); mouseX = e.clientX - r.left; mouseY = e.clientY - r.top; });
+canvas.addEventListener('mousedown', () => mouseDown = true);
+canvas.addEventListener('mouseup', () => mouseDown = false);
+canvas.addEventListener('mouseleave', () => mouseDown = false);
+
+function fire() {
+  if (fireCooldown > 0) return;
+  fireCooldown = BASE_FIRE_COOLDOWN - UPGRADES.firerate.level * 2;
+  const dx = mouseX - player.x;
+  const dy = mouseY - player.y;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  if (dist === 0) return;
+  const dmgMult = UPGRADES.dmg.level + 1;
+  bullets.push({
+    x: player.x, y: player.y,
+    vx: (dx/dist) * 7, vy: (dy/dist) * 7,
+    life: 60, dmg: dmgMult
+  });
+}
+
+function toggleShop() {
+  if (!gameRunning) return;
+  shopOpen = !shopOpen;
+  document.getElementById('shop').style.display = shopOpen ? 'block' : 'none';
+  if (shopOpen) renderShop();
+}
+
+function closeShop() { shopOpen = false; document.getElementById('shop').style.display = 'none'; }
+
+function renderShop() {
+  document.getElementById('shopCoins').textContent = coinCount;
+  let html = '<div style="text-align:left;font-size:0.9rem;opacity:0.6;margin-bottom:5px">⬆️ MEJORAS</div>';
+  for (const [key, item] of Object.entries(UPGRADES)) {
+    if (item.level >= item.max) { html += `<div class="item" style="opacity:0.4"><div class="name"><div>${item.name}</div><div>MAX</div></div></div>`; continue; }
+    if (key === 'companionDmg' && !companion.active) continue;
+    const canBuy = coinCount >= item.cost;
+    html += `<div class="item" style="opacity:${canBuy?1:0.5}" onclick="buyUpgrade('${key}')">
+      <div class="name">
+        <div>${item.name}</div>
+        <div>${item.desc} (${item.level}/${item.max})</div>
+      </div>
+      <div class="cost">🪙${item.cost}</div>
+    </div>`;
+  }
+  html += '<div style="text-align:left;font-size:0.9rem;opacity:0.6;margin-top:15px;margin-bottom:5px">🎨 SKINS</div>';
+  for (let i = 0; i < SKINS.length; i++) {
+    const s = SKINS[i];
+    const isEquipped = player.color === s.color;
+    if (s.owned && isEquipped) { html += `<div class="item" style="opacity:0.6;border-color:#00ff88"><div class="name"><div>${s.name}</div><div>✅ EQUIPADO</div></div></div>`; continue; }
+    if (s.owned) { html += `<div class="item" style="border-color:#444" onclick="equipSkin(${i})"><div class="name"><div>${s.name}</div><div>🔑 Usar</div></div></div>`; continue; }
+    const canBuy = coinCount >= s.cost;
+    html += `<div class="item" style="opacity:${canBuy?1:0.5}" onclick="buySkin(${i})">
+      <div class="name">
+        <div>${s.name}</div>
+        <div>Compra este skin</div>
+      </div>
+      <div class="cost">🪙${s.cost}</div>
+    </div>`;
+  }
+  document.getElementById('shopItems').innerHTML = html;
+}
+
+function buySkin(index) {
+  const s = SKINS[index];
+  if (s.owned) return;
+  if (coinCount < s.cost) return;
+  coinCount -= s.cost;
+  s.owned = true;
+  player.color = s.color;
+  renderShop();
+  document.getElementById('coins').textContent = coinCount;
+}
+
+function equipSkin(index) {
+  player.color = SKINS[index].color;
+  renderShop();
+}
+
+function buyUpgrade(key) {
+  const item = UPGRADES[key];
+  if (item.level >= item.max) return;
+  if (coinCount < item.cost) return;
+  coinCount -= item.cost;
+  item.level++;
+  item.apply();
+  renderShop();
+  document.getElementById('coins').textContent = coinCount;
+}
+
+function spawnEnemy() {
+  const side = Math.floor(Math.random() * 4);
+  let x, y;
+  if (side === 0) { x = Math.random() * canvas.width; y = -20; }
+  if (side === 1) { x = canvas.width + 20; y = Math.random() * canvas.height; }
+  if (side === 2) { x = Math.random() * canvas.width; y = canvas.height + 20; }
+  if (side === 3) { x = -20; y = Math.random() * canvas.height; }
+  const size = 10 + Math.random() * 8;
+  enemies.push({ x, y, size, hp: Math.ceil(size / 3), speed: 0.8 + Math.random() * 0.5, maxHp: Math.ceil(size / 3) });
+}
+
+function spawnCoins(x, y, count) {
+  for (let i = 0; i < count; i++) {
+    coins.push({ x: x + (Math.random()-0.5)*20, y: y + (Math.random()-0.5)*20, life: 300 });
+  }
+}
+
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 3;
+    particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 30 + Math.random() * 20, color, size: 2 + Math.random() * 3 });
+  }
+}
+
+function findClosestEnemy(fromX, fromY, maxDist) {
+  let closest = null;
+  let minDist = maxDist;
+  for (const e of enemies) {
+    const d = Math.sqrt((e.x - fromX)**2 + (e.y - fromY)**2);
+    if (d < minDist) { minDist = d; closest = e; }
+  }
+  return closest;
+}
+
+function update() {
+  if (!gameRunning) return;
+  if (paused) return;
+
+  if (fireCooldown > 0) fireCooldown--;
+  if (mouseDown && gameRunning && !shopOpen) fire();
+
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup']) dy = -1;
+  if (keys['s'] || keys['arrowdown']) dy = 1;
+  if (keys['a'] || keys['arrowleft']) dx = -1;
+  if (keys['d'] || keys['arrowright']) dx = 1;
+  if (dx && dy) { dx *= 0.707; dy *= 0.707; }
+  player.x += dx * player.speed;
+  player.y += dy * player.speed;
+  player.x = Math.max(player.size, Math.min(canvas.width - player.size, player.x));
+  player.y = Math.max(player.size, Math.min(canvas.height - player.size, player.y));
+
+  // Companion
+  if (companion.active) {
+    const cDist = 40;
+    const cSpeed = 2.5;
+    const targetX = player.x + cDist;
+    const targetY = player.y - cDist;
+    if (!companion.x) { companion.x = targetX; companion.y = targetY; }
+    companion.x += (targetX - companion.x) * 0.08;
+    companion.y += (targetY - companion.y) * 0.08;
+
+    if (companion.cooldown > 0) companion.cooldown--;
+    const target = findClosestEnemy(companion.x, companion.y, 250);
+    if (target && companion.cooldown <= 0) {
+      const cDmg = UPGRADES.companionDmg.level + 1;
+      const dxB = target.x - companion.x;
+      const dyB = target.y - companion.y;
+      const distB = Math.sqrt(dxB*dxB + dyB*dyB);
+      if (distB > 0) {
+        cBullets.push({
+          x: companion.x, y: companion.y,
+          vx: (dxB/distB) * 6, vy: (dyB/distB) * 6,
+          life: 50, dmg: cDmg
+        });
+        companion.cooldown = 20;
+      }
+    }
+  }
+
+  // Player bullets
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx; b.y += b.vy; b.life--;
+    if (b.life <= 0 || b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+      bullets.splice(i, 1); continue;
+    }
+    let hit = false;
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      const dist = Math.sqrt((b.x - e.x)**2 + (b.y - e.y)**2);
+      if (dist < e.size + 3) {
+        e.hp -= b.dmg;
+        spawnParticles(b.x, b.y, '#ffaa00', 5);
+        if (e.hp <= 0) {
+          spawnParticles(e.x, e.y, '#ff4444', 15);
+          spawnCoins(e.x, e.y, 2 + Math.floor(Math.random() * 5));
+          enemies.splice(j, 1);
+          kills++;
+        }
+        hit = true; break;
+      }
+    }
+    if (hit) { bullets.splice(i, 1); }
+  }
+
+  // Companion bullets
+  for (let i = cBullets.length - 1; i >= 0; i--) {
+    const b = cBullets[i];
+    b.x += b.vx; b.y += b.vy; b.life--;
+    if (b.life <= 0 || b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+      cBullets.splice(i, 1); continue;
+    }
+    let hit = false;
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      const dist = Math.sqrt((b.x - e.x)**2 + (b.y - e.y)**2);
+      if (dist < e.size + 3) {
+        e.hp -= b.dmg;
+        spawnParticles(b.x, b.y, '#44aaff', 5);
+        if (e.hp <= 0) {
+          spawnParticles(e.x, e.y, '#ff4444', 15);
+          spawnCoins(e.x, e.y, 2 + Math.floor(Math.random() * 5));
+          enemies.splice(j, 1);
+          kills++;
+          floatingMsgs.push({ x: e.x, y: e.y - 10, text: 'Esto es fácil 😎', life: 60, color: '#44ffaa' });
+        }
+        hit = true; break;
+      }
+    }
+    if (hit) { cBullets.splice(i, 1); }
+  }
+
+  // Enemies
+  for (const e of enemies) {
+    const dist = Math.sqrt((player.x - e.x)**2 + (player.y - e.y)**2);
+    if (dist > 0) {
+      e.x += (player.x - e.x) / dist * e.speed;
+      e.y += (player.y - e.y) / dist * e.speed;
+    }
+    if (dist < player.size + e.size) {
+      player.hp -= 10;
+      spawnParticles(player.x, player.y, '#00ff88', 10);
+      enemies.splice(enemies.indexOf(e), 1);
+      if (player.hp <= 0) { player.hp = 0; gameOver(); }
+    }
+  }
+
+  // Coins
+  for (let i = coins.length - 1; i >= 0; i--) {
+    const c = coins[i];
+    const dist = Math.sqrt((player.x - c.x)**2 + (player.y - c.y)**2);
+    if (dist < player.size + 8) {
+      coinCount++;
+      spawnParticles(c.x, c.y, '#ffd700', 5);
+      coins.splice(i, 1); continue;
+    }
+    c.life--;
+    if (c.life <= 0) { coins.splice(i, 1); }
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= 0.96; p.vy *= 0.96;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  for (let i = floatingMsgs.length - 1; i >= 0; i--) {
+    const m = floatingMsgs[i];
+    m.y -= 0.5;
+    m.life--;
+    if (m.life <= 0) floatingMsgs.splice(i, 1);
+  }
+
+  time++;
+  if (time % Math.max(50, 100 - kills) === 0) spawnEnemy();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#ffffff08';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+  for (let y = 0; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+
+  for (const p of particles) {
+    ctx.globalAlpha = p.life / 50;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  for (const b of bullets) {
+    ctx.fillStyle = '#ffdd44';
+    ctx.shadowColor = '#ffdd44';
+    ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  for (const b of cBullets) {
+    ctx.fillStyle = '#44aaff';
+    ctx.shadowColor = '#44aaff';
+    ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  for (const e of enemies) {
+    ctx.fillStyle = '#ff4444';
+    ctx.shadowColor = '#ff4444';
+    ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.size, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+    if (e.hp < e.maxHp) {
+      const barW = e.size * 2;
+      ctx.fillStyle = '#333';
+      ctx.fillRect(e.x - e.size, e.y - e.size - 6, barW, 3);
+      ctx.fillStyle = '#00ff44';
+      ctx.fillRect(e.x - e.size, e.y - e.size - 6, barW * (e.hp / e.maxHp), 3);
+    }
+  }
+
+  // Coins
+  for (const c of coins) {
+    ctx.fillStyle = '#ffd700';
+    ctx.shadowColor = '#ffd700';
+    ctx.shadowBlur = 6;
+    ctx.beginPath(); ctx.arc(c.x, c.y, 5, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Companion
+  if (companion.active && companion.x) {
+    ctx.fillStyle = player.color;
+    ctx.shadowColor = player.color;
+    ctx.shadowBlur = 15;
+    ctx.beginPath(); ctx.arc(companion.x, companion.y, 10, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'white';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('🤖', companion.x, companion.y + 3);
+  }
+
+  // Floating messages
+  for (const m of floatingMsgs) {
+    ctx.globalAlpha = Math.min(1, m.life / 30);
+    ctx.fillStyle = m.color || '#44ffaa';
+    ctx.font = 'bold 16px monospace';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = 6;
+    ctx.fillText(m.text, m.x, m.y);
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+
+  // Pause overlay
+  if (paused) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 48px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('⏸ PAUSA', canvas.width/2, canvas.height/2);
+    ctx.font = '20px monospace';
+    ctx.fillText('Presiona P para continuar', canvas.width/2, canvas.height/2 + 50);
+  }
+
+  // Player
+  ctx.fillStyle = player.color;
+  ctx.shadowColor = player.color;
+  ctx.shadowBlur = 20;
+  ctx.beginPath(); ctx.arc(player.x, player.y, player.size, 0, Math.PI*2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#333';
+  ctx.fillRect(player.x - 20, player.y - 30, 40, 5);
+  ctx.fillStyle = player.hp > 30 ? '#00ff44' : '#ff4444';
+  ctx.fillRect(player.x - 20, player.y - 30, 40 * (player.hp / player.maxHp), 5);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(mouseX, mouseY, 8, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(mouseX - 12, mouseY); ctx.lineTo(mouseX + 12, mouseY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(mouseX, mouseY - 12); ctx.lineTo(mouseX, mouseY + 12); ctx.stroke();
+
+  document.getElementById('hp').textContent = player.hp;
+  document.getElementById('time').textContent = Math.floor(time / 60);
+  document.getElementById('kills').textContent = kills;
+  document.getElementById('coins').textContent = coinCount;
+}
+
+function gameOver() {
+  gameRunning = false;
+  shopOpen = false;
+  document.getElementById('shop').style.display = 'none';
+  document.getElementById('finalTime').textContent = Math.floor(time / 60);
+  document.getElementById('finalKills').textContent = kills;
+  document.getElementById('finalCoins').textContent = coinCount;
+  document.getElementById('gameover').style.display = 'block';
+}
+
+function restart() {
+  player.x = 400; player.y = 300; player.hp = 100; player.maxHp = 100; player.speed = 3; player.color = '#00ff88';
+  companion.active = false; companion.level = 0; companion.cooldown = 0; companion.x = undefined; companion.y = undefined;
+  bullets = []; cBullets = []; enemies = []; coins = []; particles = []; floatingMsgs = [];
+  kills = 0; coinCount = 0; time = 0; gameRunning = true; fireCooldown = 0;
+  document.getElementById('gameover').style.display = 'none';
+  for (const item of Object.values(UPGRADES)) item.level = 0;
+  for (const s of SKINS) { if (s.cost > 0) s.owned = false; }
+  SKINS[0].owned = true;
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

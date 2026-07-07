@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<title>Vault - Gestor Personal</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vault">
+<meta name="theme-color" content="#0f0f1a">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0f0f1a;--surface:#1a1a2e;--surface2:#222240;--border:#333;--text:#fff;--text2:#888;--accent:#4fc3f7;--accent2:#29b6f6;--gold:#ffd700;--radius:12px;--shadow:0 4px 20px rgba(0,0,0,.3);--font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+[theme=light]{--bg:#f5f5f8;--surface:#fff;--surface2:#f0f0f5;--border:#ddd;--text:#222;--text2:#888;--shadow:0 4px 20px rgba(0,0,0,.08)}
+[theme=purple]{--bg:#120a1e;--surface:#1e1233;--surface2:#2a1a44;--border:#3a2860;--accent:#bb86fc;--accent2:#9c5cff}
+[theme=green]{--bg:#0a1612;--surface:#12221a;--surface2:#1a3228;--border:#2a4a3a;--accent:#4caf50;--accent2:#66bb6a}
+[theme=blue]{--bg:#0a1628;--surface:#10223a;--surface2:#1a3250;--border:#2a4a6a;--accent:#42a5f5;--accent2:#64b5f6}
+[theme=midnight]{--bg:#0a0a14;--surface:#12121e;--surface2:#1c1c30;--border:#2a2a44;--accent:#7c4dff;--accent2:#b388ff}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;transition:background .3s,color .3s;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+.container{max-width:1000px;margin:0 auto;padding:12px 16px}
+/* HEADER */
+header{position:relative;background:var(--surface);padding:.6rem 0;border-bottom:1px solid var(--border);overflow:hidden}
+header .bg{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;opacity:.12;z-index:0;pointer-events:none}
+header .container{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+header h1{font-size:1.3rem;color:var(--accent);cursor:pointer;display:flex;align-items:center;gap:5px}
+header h1 span{color:var(--gold)}
+header .actions{display:flex;gap:4px;flex-wrap:wrap}
+header .actions button{background:var(--surface2);border:1px solid var(--border);color:var(--text2);padding:4px 9px;border-radius:6px;cursor:pointer;font-size:.75rem;transition:.2s}
+header .actions button:hover{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+header .stats{font-size:.8rem;color:var(--text2);display:flex;gap:8px}
+header .stats span{display:flex;align-items:center;gap:2px}
+/* TABS */
+.tab-bar{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.tab-bar .tab{padding:6px 12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:var(--surface);color:var(--text2);transition:.2s;font-size:.82rem}
+.tab-bar .tab:hover{border-color:var(--accent);color:var(--text)}
+.tab-bar .tab.active{background:var(--accent);color:var(--bg);font-weight:600;border-color:var(--accent)}
+/* FOLDER BAR */
+.folder-bar{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap;overflow-x:auto;padding:2px 0;-webkit-overflow-scrolling:touch}
+.folder-bar .fld{padding:4px 10px;border:1px solid var(--border);border-radius:20px;cursor:pointer;background:var(--surface);color:var(--text2);font-size:.75rem;white-space:nowrap;transition:.2s;flex-shrink:0}
+.folder-bar .fld:hover{border-color:var(--accent);color:var(--text)}
+.folder-bar .fld.active{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+.folder-bar .fld-add{border-style:dashed;color:var(--accent)}
+.folder-bar .fld-add:hover{background:var(--accent);color:var(--bg)}
+/* SEARCH */
+.search-bar{margin-bottom:10px}
+.search-bar input{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:.85rem;transition:.2s}
+.search-bar input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,195,247,.1)}
+/* GRID */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;position:relative;transition:.25s;cursor:default;animation:cardIn .3s ease}
+@keyframes cardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.card:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:var(--shadow)}
+.card .title{font-size:.95rem;font-weight:600;margin-bottom:3px;display:flex;align-items:center;gap:5px}
+.card .sub{font-size:.78rem;color:var(--text2)}
+.card .tag{display:inline-block;font-size:.65rem;padding:2px 7px;border-radius:10px;background:var(--surface2);color:var(--accent);margin-right:3px;margin-top:2px}
+.card .card-actions{position:absolute;top:7px;right:7px;display:flex;gap:2px;opacity:0;transition:.2s}
+.card:hover .card-actions{opacity:1}
+.card .card-actions button{background:var(--surface2);border:none;color:var(--text2);cursor:pointer;font-size:.8rem;padding:2px 6px;border-radius:4px;transition:.2s}
+.card .card-actions button:hover{background:var(--accent);color:var(--bg)}
+.card.password .pw-field{display:flex;align-items:center;gap:4px;margin-top:2px;font-size:.8rem}
+.card.password .pw-field span{color:var(--text2);min-width:40px}
+.card.note .preview{font-size:.8rem;color:var(--text2);margin-top:4px;max-height:55px;overflow:hidden;line-height:1.4}
+.card.photo img{width:100%;height:160px;object-fit:cover;border-radius:8px;background:var(--bg)}
+/* ADD BTN */
+.add-btn{position:fixed;bottom:22px;right:22px;width:50px;height:50px;border-radius:50%;background:var(--accent);border:none;color:var(--bg);font-size:1.6rem;cursor:pointer;box-shadow:0 4px 20px rgba(79,195,247,.35);transition:.25s;z-index:100;display:flex;align-items:center;justify-content:center}
+.add-btn:hover{transform:scale(1.1) rotate(90deg)}
+/* MODAL */
+.modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:200;justify-content:center;align-items:center;animation:modalIn .2s ease}
+.modal.show{display:flex}
+@keyframes modalIn{from{opacity:0}to{opacity:1}}
+.modal-content{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px;width:92%;max-width:430px;max-height:90vh;overflow-y:auto;animation:modalSlide .25s ease}
+@keyframes modalSlide{from{transform:scale(.95) translateY(10px);opacity:0}to{transform:scale(1) translateY(0);opacity:1}}
+.modal-content h2{margin-bottom:.8rem;color:var(--accent);font-size:1.1rem;display:flex;align-items:center;gap:6px}
+.modal-content label{display:block;margin-top:8px;font-size:.75rem;color:var(--text2)}
+.modal-content input,.modal-content textarea,.modal-content select{width:100%;padding:8px 11px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:.85rem;margin-top:2px;font-family:inherit;transition:.2s}
+.modal-content input:focus,.modal-content textarea:focus,.modal-content select:focus{outline:none;border-color:var(--accent)}
+.modal-content textarea{min-height:65px;resize:vertical}
+.modal-content .btn-row{display:flex;gap:6px;margin-top:12px}
+.modal-content .btn-row button{flex:1;padding:8px;border:none;border-radius:6px;cursor:pointer;font-weight:600;font-size:.85rem;transition:.2s}
+.btn-primary{background:var(--accent);color:var(--bg)}
+.btn-primary:hover{background:var(--accent2)}
+.btn-cancel{background:var(--surface2);color:var(--text)}
+.btn-cancel:hover{background:var(--border)}
+.btn-danger{background:#e53935;color:white}
+.btn-danger:hover{background:#c62828}
+/* RICH TEXT */
+.rich-tb{display:flex;gap:2px;padding:4px 0;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:4px}
+.rich-tb button{background:var(--surface2);border:1px solid var(--border);color:var(--text);cursor:pointer;padding:3px 8px;border-radius:4px;font-size:.8rem;transition:.2s}
+.rich-tb button:hover{background:var(--accent);color:var(--bg)}
+#f_content_rich{min-height:95px;padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);margin-top:2px;outline:none;line-height:1.5;font-size:.85rem}
+#f_content_rich:focus{border-color:var(--accent)}
+#f_content_rich ul,#f_content_rich ol{padding-left:18px}
+/* LOCK SCREEN */
+#lockScreen{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:var(--bg);z-index:999;justify-content:center;align-items:center;flex-direction:column;padding:20px}
+#lockScreen.show{display:flex}
+#lockScreen .lock-box{text-align:center;width:100%;max-width:340px;animation:lockIn .5s ease}
+@keyframes lockIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+#lockScreen .lock-icon{font-size:3.5rem;margin-bottom:.3rem}
+#lockScreen h1{font-size:2.5rem;color:var(--accent);margin-bottom:.2rem;letter-spacing:-1px}
+#lockScreen p{color:var(--text2);margin-bottom:1.2rem;font-size:.9rem}
+#lockScreen .pw-wrap{position:relative}
+#lockScreen input[type=password],#lockScreen input[type=text]{padding:12px 18px;border:2px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-size:1.05rem;width:100%;text-align:center;transition:.2s}
+#lockScreen input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px rgba(79,195,247,.1)}
+#lockScreen .lock-btn{width:100%;margin-top:12px;padding:11px;border:none;border-radius:10px;background:var(--accent);color:var(--bg);font-weight:700;font-size:1rem;cursor:pointer;transition:.2s}
+#lockScreen .lock-btn:hover{background:var(--accent2)}
+#lockScreen .lock-btn:disabled{opacity:.5;cursor:not-allowed}
+#lockScreen .setup{color:var(--text2);font-size:.8rem;margin-top:10px;max-width:300px;line-height:1.5}
+.lock-shake{animation:shake .4s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-10px)}40%{transform:translateX(10px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+/* LOADING SPINNER */
+.spinner{display:inline-block;width:20px;height:20px;border:3px solid var(--border);border-radius:50%;border-top-color:var(--accent);animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* ALERT BANNER */
+#alertBanner{display:none;position:fixed;top:0;left:0;width:100%;z-index:1000;padding:12px 16px;background:linear-gradient(135deg,#c62828,#e53935);color:#fff;text-align:center;font-weight:600;font-size:.85rem;animation:slideDown .3s ease;box-shadow:0 4px 20px rgba(229,57,53,.4)}
+#alertBanner.show{display:block}
+@keyframes slideDown{from{transform:translateY(-100%)}to{transform:translateY(0)}}
+#alertBanner .close-banner{background:none;border:none;color:#fff;font-size:1.1rem;cursor:pointer;position:absolute;right:12px;top:50%;transform:translateY(-50%);opacity:.8;padding:4px}
+#alertBanner .close-banner:hover{opacity:1}
+/* SETTINGS */
+.settings-overlay{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);backdrop-filter:blur(4px);z-index:300}
+.settings-overlay.show{display:block}
+.settings-panel{position:fixed;top:0;right:-380px;width:360px;max-width:88vw;height:100%;background:var(--surface);border-left:1px solid var(--border);z-index:301;transition:.35s ease;overflow-y:auto;padding:18px;box-shadow:-4px 0 30px rgba(0,0,0,.4);-webkit-overflow-scrolling:touch}
+.settings-panel.show{right:0}
+.settings-panel h2{color:var(--accent);margin-bottom:.8rem;display:flex;align-items:center;gap:6px;font-size:1.1rem}
+.settings-panel .close-settings{position:absolute;top:12px;right:12px;background:none;border:none;color:var(--text2);font-size:1.4rem;cursor:pointer;padding:4px}
+.settings-panel .close-settings:hover{color:var(--text)}
+.settings-group{margin-bottom:16px}
+.settings-group label{display:block;font-size:.78rem;color:var(--text2);margin-bottom:5px}
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:5px}
+.theme-grid .theme-opt{padding:6px 0;border:2px solid var(--border);border-radius:8px;cursor:pointer;text-align:center;font-size:.65rem;color:var(--text2);transition:.2s;background:var(--surface2)}
+.theme-grid .theme-opt:hover{border-color:var(--accent);color:var(--text)}
+.theme-grid .theme-opt.active{border-color:var(--accent);color:var(--accent);font-weight:600}
+.theme-grid .theme-opt .dot{width:18px;height:18px;border-radius:50%;margin:0 auto 3px;display:block}
+/* EMPTY */
+.empty{text-align:center;padding:3rem 1rem;color:var(--text2)}
+.empty .icon{font-size:3rem;margin-bottom:.6rem;opacity:.5}
+.empty p{font-size:.9rem}
+/* TOAST */
+.toast{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);background:var(--surface);color:var(--text);padding:9px 20px;border-radius:10px;font-size:.85rem;z-index:300;box-shadow:var(--shadow);border:1px solid var(--border);animation:toastIn .3s ease;pointer-events:none;white-space:nowrap}
+@keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(15px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+/* ATTEMPT LOG */
+.attempt-log{font-size:.75rem;color:var(--text2);margin-top:8px;max-height:70px;overflow-y:auto}
+.attempt-log div{padding:2px 0;border-bottom:1px solid var(--border)}
+/* RESPONSIVE */
+@media(max-width:600px){.grid{grid-template-columns:1fr}.card .card-actions{opacity:1}header .container{flex-direction:column;align-items:flex-start}.settings-panel{width:100%;right:-100%}.settings-panel.show{right:0}}
+</style>
+</head>
+<body>
+<div id="alertBanner">
+  <span id="alertMsg">⚠️ ALERTA DE SEGURIDAD</span>
+  <button class="close-banner" onclick="dismissAlert()">✕</button>
+</div>
+<div id="lockScreen" class="show">
+  <div class="lock-box">
+    <div class="lock-icon">🔐</div>
+    <h1>Vault</h1>
+    <p>Tu gestor personal seguro</p>
+    <div class="pw-wrap">
+      <input id="lockInput" type="password" placeholder="Contraseña maestra" onkeydown="if(event.key==='Enter') unlock()" autocomplete="off" autocapitalize="off">
+    </div>
+    <button class="lock-btn" id="lockBtn" onclick="unlock()">Desbloquear</button>
+    <div id="lockSetup" class="setup"></div>
+    <div id="attemptInfo" class="setup" style="color:#e53935;margin-top:6px"></div>
+    <div id="attemptLog" class="attempt-log"></div>
+  </div>
+</div>
+<header>
+  <img class="bg" id="headerBg" src="" alt="" crossorigin="anonymous">
+  <div class="container">
+    <h1 onclick="lock()">🔐 <span>Vault</span></h1>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <div class="stats" id="stats">
+        <span>🔑<b id="sPass">0</b></span>
+        <span>📝<b id="sNote">0</b></span>
+        <span>🖼️<b id="sPhoto">0</b></span>
+      </div>
+      <div class="actions">
+        <button onclick="toggleSettings()">⚙️</button>
+        <button onclick="exportJSON()">📤 JSON</button>
+        <button onclick="importData()">📥</button>
+        <button onclick="lock()" title="Cerrar">🔒</button>
+      </div>
+    </div>
+  </div>
+</header>
+<div class="container">
+  <div class="folder-bar" id="folderBar"></div>
+  <div class="tab-bar">
+    <div class="tab active" data-tab="all" onclick="switchTab('all')">📋 Todo</div>
+    <div class="tab" data-tab="password" onclick="switchTab('password')">🔑 Contraseñas</div>
+    <div class="tab" data-tab="note" onclick="switchTab('note')">📝 Notas</div>
+    <div class="tab" data-tab="photo" onclick="switchTab('photo')">🖼️ Fotos</div>
+  </div>
+  <div class="search-bar"><input id="search" placeholder="🔍 Buscar..." oninput="render()"></div>
+  <div id="grid" class="grid"></div>
+</div>
+<button class="add-btn" onclick="showAddModal()">+</button>
+<div class="modal" id="modal"><div class="modal-content" id="modalContent"></div></div>
+<div class="settings-overlay" id="settingsOverlay" onclick="toggleSettings()"></div>
+<div class="settings-panel" id="settingsPanel">
+  <button class="close-settings" onclick="toggleSettings()">✕</button>
+  <h2>⚙️ Configuración</h2>
+  <div class="settings-group">
+    <label>Tema</label>
+    <div class="theme-grid" id="themeGrid"></div>
+  </div>
+  <div class="settings-group">
+    <label>Fondo del encabezado</label>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px">
+      <button class="btn-primary" style="flex:1;padding:6px;font-size:.8rem" onclick="changeBg()">🖼️ Subir</button>
+      <button class="btn-cancel" style="padding:6px;font-size:.8rem" onclick="resetBg()">✕</button>
+    </div>
+    <div style="display:flex;gap:3px;flex-wrap:wrap" id="bgPresets"></div>
+    <div style="margin-top:5px">
+      <label style="font-size:.7rem">Opacidad: <span id="bgOpacityVal">12%</span></label>
+      <input type="range" id="bgOpacity" min="5" max="50" value="12" oninput="updateBgOpacity()" style="width:100%">
+    </div>
+  </div>
+  <div class="settings-group">
+    <label>Carpetas</label>
+    <div id="folderList" style="font-size:.82rem"></div>
+    <button class="btn-primary" style="width:100%;padding:6px;margin-top:4px;font-size:.82rem" onclick="addFolder()">+ Nueva carpeta</button>
+  </div>
+  <div class="settings-group">
+    <label>Seguridad</label>
+    <div style="font-size:.78rem;color:var(--text2);line-height:1.6">
+      <div>🔒 Datos cifrados con AES-256-GCM</div>
+      <div>🔑 Tu contraseña nunca se guarda</div>
+      <div>⚠️ Si olvidas la contraseña, los datos son irrecuperables</div>
+    </div>
+  </div>
+  <div class="settings-group">
+    <label>Información</label>
+    <div style="font-size:.78rem;color:var(--text2);line-height:1.6">
+      <div>💾 Datos guardados en este navegador</div>
+      <div>📁 <span id="infoFolders">0</span> carpetas · <span id="infoItems">0</span> items</div>
+    </div>
+  </div>
+</div>
+<script>
+// ─── STATE ───────────────────────────────────────────
+const CRYPTO_KEY = 'vault_crypto';
+const DATA_ENC_KEY = 'vault_data_enc';
+const THEME_KEY = 'vault_theme';
+const BG_KEY = 'vault_bg';
+const BG_OPACITY_KEY = 'vault_bg_opacity';
+const ATTEMPT_KEY = 'vault_attempts';
+const ALERT_DISMISS_KEY = 'vault_alert_dismissed';
+const OLD_LOCK_KEY = 'vault_lock';
+const OLD_DATA_KEY = 'vault_data';
+
+let dataKey = null;
+let data = { passwords: [], notes: [], photos: [], folders: [] };
+let currentTab = 'all';
+let currentFolder = null;
+let editingId = null;
+
+const THEMES = [
+  { id:'dark', label:'Oscuro', color:'#0f0f1a' },
+  { id:'light', label:'Claro', color:'#f5f5f8' },
+  { id:'purple', label:'Púrpura', color:'#bb86fc' },
+  { id:'green', label:'Verde', color:'#4caf50' },
+  { id:'blue', label:'Azul', color:'#42a5f5' },
+  { id:'midnight', label:'Medianoche', color:'#7c4dff' },
+];
+const BG_PRESETS = [
+  { label:'Olas', color:'linear-gradient(135deg,#0f2027,#203a43,#2c5364)' },
+  { label:'Atardecer', color:'linear-gradient(135deg,#ff7e5f,#feb47b)' },
+  { label:'Noche', color:'linear-gradient(135deg,#0a0a2e,#1a0a2e)' },
+  { label:'Bosque', color:'linear-gradient(135deg,#134e5e,#71b280)' },
+  { label:'Neón', color:'linear-gradient(135deg,#667eea,#764ba2)' },
+  { label:'Océano', color:'linear-gradient(135deg,#00b4db,#0083b0)' },
+];
+
+// ─── CRYPTO ──────────────────────────────────────────
+function b64a(arr) { return btoa(String.fromCharCode(...new Uint8Array(arr))); }
+function a64b(str) { return new Uint8Array([...atob(str)].map(c=>c.charCodeAt(0))); }
+
+async function deriveKey(password, salt) {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+async function encryptObj(key, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const enc = new TextEncoder();
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)));
+  return { iv: b64a(iv), data: b64a(new Uint8Array(encrypted)) };
+}
+
+async function decryptObj(key, ivB64, dataB64) {
+  const iv = a64b(ivB64);
+  const raw = a64b(dataB64);
+  const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, raw);
+  return JSON.parse(new TextDecoder().decode(decrypted));
+}
+
+// ─── LOCK SCREEN ────────────────────────────────────
+function hasCrypto() { return !!localStorage.getItem(CRYPTO_KEY); }
+function hasOldData() { return !!localStorage.getItem(OLD_LOCK_KEY); }
+
+function checkLock() {
+  const screen = document.getElementById('lockScreen');
+  const setup = document.getElementById('lockSetup');
+  if (!hasCrypto() && !hasOldData()) {
+    setup.innerHTML = 'Configura una contraseña maestra para cifrar tus datos.<br>⚠️ Si la olvidas, los datos son irrecuperables.';
+    screen.classList.add('show');
+  } else if (dataKey) {
+    screen.classList.remove('show');
+  } else {
+    screen.classList.add('show');
+    if (hasOldData()) {
+      setup.innerHTML = 'Migración: ingresa tu contraseña actual para cifrar los datos.<br>Este proceso es único.';
+    }
+    showAttemptInfo();
+  }
+}
+
+async function unlock() {
+  const input = document.getElementById('lockInput');
+  const btn = document.getElementById('lockBtn');
+  const box = document.querySelector('.lock-box');
+  const pw = input.value;
+
+  if (!pw || pw.length < 3) { toast('Mínimo 3 caracteres'); return; }
+
+  // First time setup
+  if (!hasCrypto() && !hasOldData()) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Cifrando...';
+    try {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await deriveKey(pw, salt);
+      const verify = await encryptObj(key, 'vault_ok');
+      localStorage.setItem(CRYPTO_KEY, JSON.stringify({ salt: b64a(salt), ...verify }));
+      const empty = await encryptObj(key, { passwords:[], notes:[], photos:[], folders: [] });
+      localStorage.setItem(DATA_ENC_KEY, JSON.stringify(empty));
+      dataKey = key;
+      data = { passwords:[], notes:[], photos:[], folders:[] };
+      initDefaultFolders();
+      toast('✅ Contraseña creada. Datos cifrados.');
+      checkLock();
+    } catch(e) { toast('❌ Error al cifrar'); console.error(e); }
+    btn.disabled = false;
+    btn.textContent = 'Desbloquear';
+    return;
+  }
+
+  // Migration from old system
+  if (hasOldData()) {
+    const oldPw = localStorage.getItem(OLD_LOCK_KEY);
+    if (pw !== oldPw) { wrongAttempt(box); return; }
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Cifrando...';
+    try {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await deriveKey(pw, salt);
+      const verify = await encryptObj(key, 'vault_ok');
+      localStorage.setItem(CRYPTO_KEY, JSON.stringify({ salt: b64a(salt), ...verify }));
+      let oldData = { passwords:[], notes:[], photos:[], folders:[] };
+      const raw = localStorage.getItem(OLD_DATA_KEY);
+      if (raw) { try { oldData = JSON.parse(raw); } catch(e) {} }
+      const encrypted = await encryptObj(key, oldData);
+      localStorage.setItem(DATA_ENC_KEY, JSON.stringify(encrypted));
+      localStorage.removeItem(OLD_LOCK_KEY);
+      localStorage.removeItem(OLD_DATA_KEY);
+      dataKey = key;
+      data = oldData;
+      initDefaultFolders();
+      toast('✅ Datos migrados y cifrados');
+      checkLock();
+    } catch(e) { toast('❌ Error en migración'); console.error(e); }
+    btn.disabled = false;
+    btn.textContent = 'Desbloquear';
+    return;
+  }
+
+  // Normal unlock
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Descifrando...';
+  try {
+    const cryptoData = JSON.parse(localStorage.getItem(CRYPTO_KEY));
+    const salt = a64b(cryptoData.salt);
+    const key = await deriveKey(pw, salt);
+    // Verify password
+    try {
+      await decryptObj(key, cryptoData.iv, cryptoData.data);
+    } catch(e) {
+      wrongAttempt(box);
+      btn.disabled = false;
+      btn.textContent = 'Desbloquear';
+      return;
+    }
+    // Decrypt data
+    const encData = JSON.parse(localStorage.getItem(DATA_ENC_KEY));
+    data = await decryptObj(key, encData.iv, encData.data);
+    dataKey = key;
+    localStorage.removeItem(ATTEMPT_KEY);
+    localStorage.removeItem(ALERT_DISMISS_KEY);
+    document.getElementById('attemptInfo').textContent = '';
+    document.getElementById('attemptLog').innerHTML = '';
+    checkLock();
+    render();
+    updateStats();
+    checkAlerts();
+  } catch(e) {
+    wrongAttempt(box);
+    console.error(e);
+  }
+  btn.disabled = false;
+  btn.textContent = 'Desbloquear';
+}
+
+function wrongAttempt(box) {
+  box.classList.add('lock-shake');
+  setTimeout(() => box.classList.remove('lock-shake'), 500);
+  recordAttempt();
+  showAttemptInfo();
+  playAlertSound();
+  document.getElementById('lockInput').value = '';
+  document.getElementById('lockInput').focus();
+  toast('❌ Contraseña incorrecta');
+}
+
+async function lock() {
+  dataKey = null;
+  data = { passwords: [], notes: [], photos: [], folders: [] };
+  document.getElementById('lockInput').value = '';
+  document.getElementById('lockScreen').classList.add('show');
+  document.getElementById('grid').innerHTML = '';
+}
+
+// ─── ATTEMPT TRACKING ───────────────────────────────
+function recordAttempt() {
+  const attempts = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]');
+  attempts.push({ time: new Date().toISOString(), userAgent: navigator.userAgent.substring(0,60) });
+  if (attempts.length > 20) attempts.splice(0, attempts.length - 20);
+  localStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempts));
+}
+
+function showAttemptInfo() {
+  const attempts = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]');
+  const ai = document.getElementById('attemptInfo');
+  const al = document.getElementById('attemptLog');
+  if (attempts.length === 0) { ai.textContent = ''; al.innerHTML = ''; return; }
+  const n = attempts.length;
+  ai.textContent = `⚠️ ${n} intento${n>1?'s':''} de acceso fallido${n>1?'s':''}`;
+  al.innerHTML = attempts.slice(-5).reverse().map(a =>
+    `<div>🔴 ${new Date(a.time).toLocaleString()}</div>`
+  ).join('');
+}
+
+function checkAlerts() {
+  const attempts = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]');
+  const dismissed = localStorage.getItem(ALERT_DISMISS_KEY);
+  if (attempts.length > 0 && (!dismissed || attempts.length > parseInt(dismissed))) {
+    const banner = document.getElementById('alertBanner');
+    const msg = document.getElementById('alertMsg');
+    msg.textContent = `⚠️ ${attempts.length} intento${attempts.length>1?'s':''} de acceso fallido`;
+    banner.classList.add('show');
+  }
+}
+
+function dismissAlert() {
+  const n = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || '[]').length;
+  localStorage.setItem(ALERT_DISMISS_KEY, String(n));
+  document.getElementById('alertBanner').classList.remove('show');
+}
+
+function playAlertSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.frequency.value = 440; osc.type = 'sawtooth'; gain.gain.value = 0.12;
+    osc.start();
+    setTimeout(() => osc.frequency.value = 880, 150);
+    setTimeout(() => { gain.gain.value = 0; osc.stop(); }, 350);
+  } catch(e) {}
+}
+
+// ─── DATA ────────────────────────────────────────────
+function initDefaultFolders() {
+  if (!data.folders || data.folders.length === 0) {
+    data.folders = [
+      { id: 'general', name: 'General', icon: '📁' },
+      { id: 'trabajo', name: 'Trabajo', icon: '💼' },
+      { id: 'personal', name: 'Personal', icon: '👤' },
+    ];
+    for (const arr of [data.passwords, data.notes, data.photos]) {
+      for (const item of arr) { if (!item.folderId) item.folderId = 'general'; }
+    }
+    save();
+  }
+}
+
+function updateStats() {
+  document.getElementById('sPass').textContent = data.passwords.length;
+  document.getElementById('sNote').textContent = data.notes.length;
+  document.getElementById('sPhoto').textContent = data.photos.length;
+  document.getElementById('infoFolders').textContent = (data.folders||[]).length;
+  document.getElementById('infoItems').textContent = data.passwords.length + data.notes.length + data.photos.length;
+  renderFolders();
+}
+
+async function save() {
+  if (!dataKey) return;
+  try {
+    const encrypted = await encryptObj(dataKey, data);
+    localStorage.setItem(DATA_ENC_KEY, JSON.stringify(encrypted));
+    updateStats();
+  } catch(e) { console.error('Save error:', e); }
+}
+
+// ─── FOLDERS ─────────────────────────────────────────
+function renderFolders() {
+  const bar = document.getElementById('folderBar');
+  bar.innerHTML = `<div class="fld ${!currentFolder?'active':''}" onclick="filterFolder(null)">📋 Todas</div>`;
+  for (const f of (data.folders||[])) {
+    bar.innerHTML += `<div class="fld ${currentFolder===f.id?'active':''}" onclick="filterFolder('${f.id}')">${f.icon||'📁'} ${esc(f.name)}</div>`;
+  }
+  bar.innerHTML += `<div class="fld fld-add" onclick="addFolder()">+</div>`;
+  const fl = document.getElementById('folderList');
+  fl.innerHTML = (data.folders||[]).map(f =>
+    `<div style="display:flex;align-items:center;gap:5px;padding:3px 0;border-bottom:1px solid var(--border)">
+      <span>${f.icon||'📁'}</span>
+      <span style="flex:1">${esc(f.name)}</span>
+      <button onclick="renameFolder('${f.id}')" style="background:none;border:none;color:var(--text2);cursor:pointer;font-size:.78rem">✏️</button>
+      <button onclick="deleteFolder('${f.id}')" style="background:none;border:none;color:#e53935;cursor:pointer;font-size:.78rem">🗑️</button>
+    </div>`
+  ).join('');
+}
+
+function filterFolder(id) { currentFolder = id; render(); renderFolders(); }
+
+function addFolder() {
+  const name = prompt('Nombre de la carpeta:');
+  if (!name || !name.trim()) return;
+  if (!data.folders) data.folders = [];
+  data.folders.push({ id: 'f'+Date.now(), name: name.trim(), icon: '📁' });
+  save(); toast('📁 Carpeta creada');
+}
+
+function renameFolder(id) {
+  const f = (data.folders||[]).find(x => x.id === id);
+  if (!f) return;
+  const name = prompt('Nuevo nombre:', f.name);
+  if (!name || !name.trim()) return;
+  f.name = name.trim();
+  save(); toast('✏️ Renombrada');
+}
+
+function deleteFolder(id) {
+  if (!confirm('¿Eliminar carpeta? Items movidos a General')) return;
+  const general = (data.folders||[]).find(f => f.id === 'general');
+  const target = general ? general.id : 'general';
+  for (const arr of [data.passwords, data.notes, data.photos]) {
+    for (const item of arr) { if (item.folderId === id) item.folderId = target; }
+  }
+  data.folders = data.folders.filter(f => f.id !== id);
+  if (currentFolder === id) currentFolder = null;
+  save(); toast('🗑️ Eliminada');
+}
+
+function getFolderOptions(selected) {
+  return (data.folders||[]).map(f =>
+    `<option value="${f.id}" ${selected===f.id?'selected':''}>${f.icon||'📁'} ${esc(f.name)}</option>`
+  ).join('');
+}
+
+// ─── TABS & FILTER ──────────────────────────────────
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  render();
+}
+
+function getFiltered() {
+  const q = document.getElementById('search').value.toLowerCase();
+  const items = [];
+  const add = (arr, type) => arr.forEach(item => {
+    if (currentTab !== 'all' && currentTab !== type) return;
+    if (currentFolder && item.folderId !== currentFolder) return;
+    if (q && !JSON.stringify(item).toLowerCase().includes(q)) return;
+    items.push({ ...item, _type: type });
+  });
+  add(data.passwords, 'password');
+  add(data.notes, 'note');
+  add(data.photos, 'photo');
+  return items;
+}
+
+// ─── RENDER ──────────────────────────────────────────
+function render() {
+  const items = getFiltered();
+  const grid = document.getElementById('grid');
+  if (items.length === 0) {
+    grid.innerHTML = `<div class="empty"><div class="icon">📭</div><p>No hay nada aquí. Presiona + para agregar.</p></div>`;
+    return;
+  }
+  grid.innerHTML = items.map(item => {
+    if (item._type === 'password') return renderPassword(item);
+    if (item._type === 'note') return renderNote(item);
+    if (item._type === 'photo') return renderPhoto(item);
+    return '';
+  }).join('');
+}
+
+function tagsHtml(tags) {
+  if (!tags || tags.length === 0) return '';
+  return tags.map(t => `<span class="tag">${esc(t)}</span>`).join('');
+}
+
+function renderPassword(p) {
+  return `<div class="card password">
+    <div class="card-actions">
+      <button onclick="editItem('password','${p.id}')">✏️</button>
+      <button onclick="shareItem('password','${p.id}')">📤</button>
+      <button onclick="deleteItem('password','${p.id}')">🗑️</button>
+    </div>
+    <div class="title">🔑 ${esc(p.name)}</div>
+    ${tagsHtml(p.tags)}
+    <div class="sub" style="margin-top:4px">
+      <div class="pw-field"><span>Sitio:</span> ${p.site ? esc(p.site) : '-'}</div>
+      <div class="pw-field"><span>User:</span> ${p.username ? esc(p.username) : '-'}</div>
+      <div class="pw-field">
+        <span>Pass:</span>
+        <span id="pw-${p.id}">••••••••</span>
+        <button onclick="togglePass('${p.id}')" style="background:none;border:none;color:var(--text2);cursor:pointer;font-size:.82rem">👁️</button>
+        <button onclick="copyPass('${p.id}')" style="background:none;border:none;color:var(--text2);cursor:pointer;font-size:.82rem">📋</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderNote(n) {
+  const plain = (n.content||'').replace(/<[^>]*>/g,'');
+  return `<div class="card note">
+    <div class="card-actions">
+      <button onclick="editItem('note','${n.id}')">✏️</button>
+      <button onclick="shareItem('note','${n.id}')">📤</button>
+      <button onclick="deleteItem('note','${n.id}')">🗑️</button>
+    </div>
+    <div class="title">📝 ${esc(n.title)}</div>
+    ${tagsHtml(n.tags)}
+    <div class="sub">${n.date||''}</div>
+    <div class="preview">${esc(plain.substring(0,110))}${plain.length>110?'...':''}</div>
+  </div>`;
+}
+
+function renderPhoto(p) {
+  return `<div class="card photo">
+    <div class="card-actions">
+      <button onclick="shareItem('photo','${p.id}')">📤</button>
+      <button onclick="deleteItem('photo','${p.id}')">🗑️</button>
+    </div>
+    <img src="${p.data}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none'">
+    <div class="title">🖼️ ${esc(p.name)}</div>
+    ${tagsHtml(p.tags)}
+    <div class="sub">${p.date||''}</div>
+  </div>`;
+}
+
+// ─── ACTIONS ─────────────────────────────────────────
+function togglePass(id) {
+  const el = document.getElementById('pw-'+id);
+  const p = data.passwords.find(x => x.id == id);
+  if (!p) return;
+  el.textContent = el.textContent === '••••••••' ? p.password : '••••••••';
+}
+
+function copyPass(id) {
+  const p = data.passwords.find(x => x.id == id);
+  if (p) navigator.clipboard.writeText(p.password).then(() => toast('📋 Copiada'));
+}
+
+function shareItem(type, id) {
+  let item, text;
+  if (type === 'password') {
+    item = data.passwords.find(x => x.id == id);
+    if (!item) return;
+    text = `🔑 ${item.name}\nSitio: ${item.site||'-'}\nUser: ${item.username||'-'}\nPass: ${item.password}`;
+  } else if (type === 'note') {
+    item = data.notes.find(x => x.id == id);
+    if (!item) return;
+    text = `📝 ${item.title}\n\n${item.content.replace(/<[^>]*>/g,'')}`;
+  } else { return; }
+  if (navigator.share) navigator.share({ text });
+  else navigator.clipboard.writeText(text).then(() => toast('📤 Copiado'));
+}
+
+// ─── ADD / EDIT MODAL ───────────────────────────────
+function showAddModal() {
+  editingId = null;
+  const c = document.getElementById('modalContent');
+  document.getElementById('modal').classList.add('show');
+  c.innerHTML = `
+    <h2>📦 Nuevo</h2>
+    <label>Tipo</label>
+    <select id="addType" onchange="updateForm()">
+      <option value="password">🔑 Contraseña</option>
+      <option value="note">📝 Nota</option>
+      <option value="photo">🖼️ Foto</option>
+    </select>
+    <div id="addForm"></div>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="saveItem()">💾 Guardar</button>
+      <button class="btn-cancel" onclick="closeModal()">Cancelar</button>
+    </div>`;
+  updateForm();
+}
+
+function updateForm() {
+  const type = document.getElementById('addType').value;
+  const folderOpts = getFolderOptions(currentFolder || 'general');
+  document.getElementById('addForm').innerHTML = type === 'password' ? `
+    <label>Nombre *</label><input id="f_name" placeholder="Google, Netflix...">
+    <label>URL</label><input id="f_site" placeholder="https://...">
+    <label>Usuario</label><input id="f_username" placeholder="correo@ejemplo.com">
+    <label>Contraseña *</label><input id="f_password" type="text" placeholder="••••••••">
+    <label>Carpeta</label><select id="f_folder">${folderOpts}</select>
+    <label>Etiquetas (coma)</label><input id="f_tags" placeholder="trabajo, personal">
+  ` : type === 'note' ? `
+    <label>Título *</label><input id="f_title" placeholder="Título">
+    <label>Contenido</label>
+    <div class="rich-tb">
+      <button onclick="execCmd('bold')" title="Negrita"><b>B</b></button>
+      <button onclick="execCmd('italic')" title="Cursiva"><i>I</i></button>
+      <button onclick="execCmd('underline')" title="Subrayado"><u>U</u></button>
+      <button onclick="execCmd('insertUnorderedList')" title="Lista">•</button>
+      <button onclick="execCmd('insertOrderedList')" title="Lista num.">1.</button>
+      <button onclick="clearFormat()" title="Limpiar">✕</button>
+    </div>
+    <div id="f_content_rich" contenteditable="true"></div>
+    <label>Carpeta</label><select id="f_folder">${folderOpts}</select>
+    <label>Etiquetas</label><input id="f_tags" placeholder="ideas, proyecto">
+  ` : `
+    <label>Nombre *</label><input id="f_name" placeholder="Nombre">
+    <label>Imagen</label><input id="f_file" type="file" accept="image/*" onchange="previewPhoto(event)">
+    <label>Carpeta</label><select id="f_folder">${folderOpts}</select>
+    <label>Etiquetas</label><input id="f_tags" placeholder="viaje, familia">
+    <div id="photoPreview" style="margin-top:6px"></div>`;
+}
+
+function execCmd(cmd) { document.getElementById('f_content_rich').focus(); document.execCommand(cmd, false, null); }
+function clearFormat() { document.getElementById('f_content_rich').focus(); document.execCommand('removeFormat', false, null); }
+
+function previewPhoto(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    document.getElementById('photoPreview').innerHTML = `<img src="${ev.target.result}" style="max-width:100%;max-height:170px;border-radius:6px">`;
+    document.getElementById('photoPreview').dataset.data = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function saveItem() {
+  const type = document.getElementById('addType').value;
+  const id = editingId || 'i'+Date.now()+Math.random()*1000;
+  const tags = (document.getElementById('f_tags')?.value||'').split(',').map(t=>t.trim()).filter(Boolean);
+  const folderId = document.getElementById('f_folder')?.value || currentFolder || 'general';
+
+  if (type === 'password') {
+    const name = document.getElementById('f_name').value.trim();
+    const password = document.getElementById('f_password').value.trim();
+    if (!name || !password) { toast('Completa nombre y contraseña'); return; }
+    const obj = { id, name, site: document.getElementById('f_site').value.trim(), username: document.getElementById('f_username').value.trim(), password, tags, folderId };
+    if (editingId) Object.assign(data.passwords.find(x=>x.id==editingId), obj);
+    else data.passwords.push(obj);
+  } else if (type === 'note') {
+    const title = document.getElementById('f_title').value.trim() || 'Sin título';
+    const rich = document.getElementById('f_content_rich');
+    const content = rich ? rich.innerHTML : '';
+    const date = new Date().toLocaleDateString();
+    const obj = { id, title, content, date, tags, folderId };
+    if (editingId) Object.assign(data.notes.find(x=>x.id==editingId), obj);
+    else data.notes.push(obj);
+  } else {
+    const name = document.getElementById('f_name').value.trim() || 'Foto';
+    const dataUrl = document.getElementById('photoPreview').dataset.data;
+    if (!dataUrl) { toast('Selecciona una imagen'); return; }
+    const date = new Date().toLocaleDateString();
+    data.photos.push({ id, name, data: dataUrl, date, tags, folderId });
+  }
+  await save(); closeModal(); toast('✅ Guardado');
+}
+
+function editItem(type, id) {
+  editingId = id;
+  document.getElementById('modal').classList.add('show');
+  const c = document.getElementById('modalContent');
+  if (type === 'password') {
+    const p = data.passwords.find(x => x.id == id);
+    if (!p) return;
+    c.innerHTML = `<h2>✏️ Editar</h2><input type="hidden" id="addType" value="password">
+      <label>Nombre</label><input id="f_name" value="${esc(p.name)}">
+      <label>URL</label><input id="f_site" value="${esc(p.site||'')}">
+      <label>Usuario</label><input id="f_username" value="${esc(p.username||'')}">
+      <label>Contraseña</label><input id="f_password" value="${esc(p.password)}">
+      <label>Carpeta</label><select id="f_folder">${getFolderOptions(p.folderId)}</select>
+      <label>Etiquetas</label><input id="f_tags" value="${esc((p.tags||[]).join(', '))}">
+      <div class="btn-row"><button class="btn-primary" onclick="saveItem()">💾 Guardar</button><button class="btn-cancel" onclick="closeModal()">Cancelar</button><button class="btn-danger" onclick="deleteItem('password','${p.id}');closeModal()">🗑️</button></div>`;
+  } else if (type === 'note') {
+    const n = data.notes.find(x => x.id == id);
+    if (!n) return;
+    c.innerHTML = `<h2>✏️ Editar</h2><input type="hidden" id="addType" value="note">
+      <label>Título</label><input id="f_title" value="${esc(n.title)}">
+      <label>Contenido</label>
+      <div class="rich-tb"><button onclick="execCmd('bold')"><b>B</b></button><button onclick="execCmd('italic')"><i>I</i></button><button onclick="execCmd('underline')"><u>U</u></button><button onclick="execCmd('insertUnorderedList')">•</button><button onclick="execCmd('insertOrderedList')">1.</button><button onclick="clearFormat()">✕</button></div>
+      <div id="f_content_rich" contenteditable="true">${n.content||''}</div>
+      <label>Carpeta</label><select id="f_folder">${getFolderOptions(n.folderId)}</select>
+      <label>Etiquetas</label><input id="f_tags" value="${esc((n.tags||[]).join(', '))}">
+      <div class="btn-row"><button class="btn-primary" onclick="saveItem()">💾 Guardar</button><button class="btn-cancel" onclick="closeModal()">Cancelar</button><button class="btn-danger" onclick="deleteItem('note','${n.id}');closeModal()">🗑️</button></div>`;
+  }
+}
+
+function deleteItem(type, id) {
+  if (!confirm('¿Eliminar?')) return;
+  data[type+'s'] = data[type+'s'].filter(x => x.id != id);
+  save(); toast('🗑️ Eliminado');
+}
+
+function closeModal() { document.getElementById('modal').classList.remove('show'); editingId = null; }
+document.getElementById('modal').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+
+// ─── SETTINGS ────────────────────────────────────────
+function toggleSettings() {
+  const panel = document.getElementById('settingsPanel');
+  const overlay = document.getElementById('settingsOverlay');
+  const open = panel.classList.contains('show');
+  panel.classList.toggle('show');
+  overlay.classList.toggle('show');
+  if (!open) renderThemeGrid();
+}
+
+function renderThemeGrid() {
+  const current = localStorage.getItem(THEME_KEY) || 'dark';
+  document.getElementById('themeGrid').innerHTML = THEMES.map(t =>
+    `<div class="theme-opt ${current===t.id?'active':''}" onclick="setTheme('${t.id}')">
+      <span class="dot" style="background:${t.color}"></span>${t.label}</div>`
+  ).join('');
+}
+
+function setTheme(id) {
+  localStorage.setItem(THEME_KEY, id);
+  document.documentElement.setAttribute('theme', id === 'dark' ? '' : id);
+  renderThemeGrid();
+}
+
+// ─── BACKGROUND ─────────────────────────────────────
+function loadBg() {
+  const bg = localStorage.getItem(BG_KEY);
+  const el = document.getElementById('headerBg');
+  const opacity = localStorage.getItem(BG_OPACITY_KEY) || '12';
+  if (bg) { el.src = bg; el.style.display = 'block'; el.style.opacity = opacity/100; }
+  else el.style.display = 'none';
+  document.getElementById('bgOpacity').value = opacity;
+  document.getElementById('bgOpacityVal').textContent = opacity+'%';
+  renderBgPresets();
+}
+
+function renderBgPresets() {
+  const el = document.getElementById('bgPresets');
+  el.innerHTML = BG_PRESETS.map(p =>
+    `<button style="width:34px;height:34px;border-radius:8px;border:2px solid var(--border);cursor:pointer;background:${p.color}" onclick="setBgPreset('${p.color}')" title="${p.label}"></button>`
+  ).join('');
+}
+
+function setBgPreset(color) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 100; canvas.height = 20;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 100, 20);
+  localStorage.setItem(BG_KEY, canvas.toDataURL());
+  loadBg(); toast('🎨 Fondo aplicado');
+}
+
+function changeBg() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*';
+  input.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => { localStorage.setItem(BG_KEY, ev.target.result); loadBg(); toast('🖼️ Fondo actualizado'); };
+    reader.readAsDataURL(file);
+  };
+  input.click();
+}
+
+function resetBg() { localStorage.removeItem(BG_KEY); loadBg(); toast('Fondo quitado'); }
+function updateBgOpacity() {
+  const val = document.getElementById('bgOpacity').value;
+  localStorage.setItem(BG_OPACITY_KEY, val);
+  document.getElementById('headerBg').style.opacity = val/100;
+  document.getElementById('bgOpacityVal').textContent = val+'%';
+}
+
+// ─── EXPORT / IMPORT ────────────────────────────────
+function exportJSON() {
+  if (!data) return;
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'vault_'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('📤 JSON exportado');
+}
+
+function importData() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.json';
+  input.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async ev => {
+      try {
+        const imported = JSON.parse(ev.target.result);
+        if (!imported.passwords || !imported.notes || !imported.photos) { toast('❌ Archivo inválido'); return; }
+        if (!imported.folders) imported.folders = [];
+        data = imported;
+        await save();
+        render();
+        toast('📥 Importado ✅');
+      } catch(e) { toast('❌ Error al importar'); }
+    };
+    reader.readAsText(file);
+  };
+  input.click();
+}
+
+// ─── UTILITIES ──────────────────────────────────────
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+let toastTimer;
+function toast(msg) {
+  clearTimeout(toastTimer);
+  document.querySelectorAll('.toast').forEach(e=>e.remove());
+  const el = document.createElement('div');
+  el.className = 'toast'; el.textContent = msg;
+  document.body.appendChild(el);
+  toastTimer = setTimeout(() => el.remove(), 2200);
+}
+
+// ─── PWA ─────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+// ─── INIT ────────────────────────────────────────────
+const savedTheme = localStorage.getItem(THEME_KEY);
+if (savedTheme && savedTheme !== 'dark') document.documentElement.setAttribute('theme', savedTheme);
+loadBg();
+checkLock();
+</script>
+</body>
+</html>

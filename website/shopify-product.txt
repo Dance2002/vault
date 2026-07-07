@@ -1,0 +1,68 @@
+==================================
+  TEXTO PARA TU PRODUCTO DE SHOPIFY
+  Copia y pega esto en tu tienda
+==================================
+
+--- TÍTULO DEL PRODUCTO ---
+WhatsAI Bot - Asistente Inteligente para WhatsApp Business
+
+--- DESCRIPCIÓN CORTA ---
+Automatiza la atención al cliente en WhatsApp con Inteligencia Artificial. Responde preguntas, muestra tu catálogo y toma pedidos automáticamente. Sin complicaciones, sin Meta API.
+
+--- DESCRIPCIÓN LARGA ---
+¿Cansado de responder siempre lo mismo en WhatsApp?
+
+WhatsAI Bot es un asistente virtual que se conecta al WhatsApp de tu negocio y atiende a tus clientes automáticamente usando Inteligencia Artificial.
+
+✅ RESPUESTAS INTELIGENTES
+El bot responde preguntas sobre precios, horarios, disponibilidad y más. Usa la misma tecnología que ChatGPT.
+
+✅ CATÁLOGO AUTOMÁTICO
+Cuando un cliente pregunta "qué venden?", el bot muestra tu catálogo completo con precios y descripciones.
+
+✅ TOMA DE PEDIDOS
+Los clientes pueden hacer pedidos directamente por WhatsApp. Tú los ves al instante en el panel de administración.
+
+✅ PANEL DE CONTROL
+Desde tu navegador web puedes agregar productos, ver pedidos entrantes y cambiar estados.
+
+✅ DERIVACIÓN A HUMANO
+Si el cliente necesita atención personalizada, el bot te avisa al instante.
+
+✅ SIN META API
+No necesitas cuenta de Facebook Business, ni aprobación de Meta, ni configurar webhooks. Solo escaneas un código QR con tu WhatsApp y listo.
+
+¿CÓMO FUNCIONA?
+1. Te envío el enlace para que escanees un QR con tu WhatsApp
+2. Te doy acceso al panel de administración web
+3. Cargas tus productos (5 minutos)
+4. El bot empieza a atender clientes automáticamente
+
+Lo configuro yo por ti. Solo necesitas tu WhatsApp y una lista de productos.
+
+--- ESPECIFICACIONES ---
+Tipo: Servicio digital (configuración e instalación)
+Entrega: 24-48 horas hábiles
+Incluye: Configuración completa + panel admin + soporte
+Requisitos: WhatsApp activo, conexión a internet
+
+--- PRECIOS (Ponlos como variantes) ---
+Básico - $15/mes (respuestas IA + derivación a humano)
+Profesional - $30/mes (todo + catálogo + pedidos + panel admin)
+Premium - $50/mes (todo + soporte prioritario + personalización)
+
+--- PREGUNTAS FRECUENTES ---
+P: ¿Necesito una cuenta de Meta/Facebook?
+R: No. Solo necesitas un número de WhatsApp activo.
+
+P: ¿Se puede usar con cualquier WhatsApp?
+R: Sí, funciona con cuentas personales y business.
+
+P: ¿El bot habla español?
+R: Sí, responde en español y puedes personalizar cómo habla.
+
+P: ¿Qué pasa si se desconecta?
+R: El bot se reconecta automáticamente. Si hay algún problema, te aviso.
+
+P: ¿Cómo recibo el producto?
+R: Después de la compra te contacto por WhatsApp para configurarlo contigo.
