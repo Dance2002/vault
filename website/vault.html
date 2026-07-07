@@ -252,6 +252,7 @@ const OLD_LOCK_KEY = 'vault_lock';
 const OLD_DATA_KEY = 'vault_data';
 const CONN_LOG_KEY = 'vault_conns';
 const SEEN_ANNOUNCE_KEY = 'vault_seen_announce';
+const LOCAL_ANNOUNCE_KEY = 'vault_local_announcements';
 const USERS_KEY = 'vault_users';
 
 function cryptoKey(u) { return 'vault_crypto_'+u; }
@@ -1026,11 +1027,23 @@ function importData() {
 // ─── ANNOUNCEMENTS ────────────────────────────────
 let allAnnouncements = [];
 
+function getLocalAnnouncements() {
+  return JSON.parse(localStorage.getItem(LOCAL_ANNOUNCE_KEY) || '[]');
+}
+
+function saveLocalAnnouncements(list) {
+  localStorage.setItem(LOCAL_ANNOUNCE_KEY, JSON.stringify(list));
+}
+
 async function fetchAnnouncements() {
   try {
     const res = await fetch('/announcements.json?'+Date.now());
-    allAnnouncements = await res.json();
-  } catch(e) { allAnnouncements = []; }
+    const remote = await res.json();
+    const local = getLocalAnnouncements();
+    allAnnouncements = [...remote, ...local];
+  } catch(e) {
+    allAnnouncements = getLocalAnnouncements();
+  }
 }
 
 function checkNewAnnouncements() {
@@ -1051,10 +1064,11 @@ function showAnnouncements() {
   let html = '<div style="max-width:500px"><h2>📢 Actualizaciones</h2>';
   if (allAnnouncements.length === 0) html += '<div class="empty"><p>Sin novedades</p></div>';
   for (const a of allAnnouncements) {
+    const isLocal = a.id < 0;
     const color = a.type === 'info' ? 'var(--accent)' : a.type === 'warning' ? '#ff9800' : '#4caf50';
     html += `<div style="background:var(--surface2);border-radius:10px;padding:12px;margin:8px 0;border-left:4px solid ${color}">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-        <strong style="color:${color}">${esc(a.title)}</strong>
+        <strong style="color:${color}">${esc(a.title)}${isLocal?' <span style="font-size:.65rem;color:var(--text2);background:var(--surface);padding:1px 6px;border-radius:4px">local</span>':''}</strong>
         <span style="font-size:.7rem;color:var(--text2)">${a.date||''}</span>
       </div>
       <div style="font-size:.85rem;color:var(--text);line-height:1.5">${esc(a.content)}</div>
@@ -1082,7 +1096,7 @@ async function showAdmin() {
   if (!isAdmin) {
     const pw = prompt('Ingresá tu contraseña maestra para acceder al panel Admin:');
     if (!pw) return;
-    const cryptoData = JSON.parse(localStorage.getItem(CRYPTO_KEY) || '{}');
+    const cryptoData = JSON.parse(localStorage.getItem(cryptoKey(vaultUser)) || '{}');
     if (!cryptoData.salt) { toast('❌ Error'); return; }
     const salt = a64b(cryptoData.salt);
     try {
@@ -1104,6 +1118,7 @@ async function showAdmin() {
         <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('conns')">🌐 Conexiones (${logs.length})</button>
         <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('passwords')">🔑 Passwords (${allPasswords.length})</button>
         <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('attempts')">⚠️ Intentos (${attempts.length})</button>
+        <button class="btn-primary" style="flex:1;padding:7px;font-size:.8rem" onclick="adminTab('announcements')">📢 Anuncios (${getLocalAnnouncements().length})</button>
       </div>
       <div id="adminContent"></div>
       <div class="btn-row"><button class="btn-cancel" onclick="closeModal()">Cerrar</button></div>
@@ -1144,12 +1159,100 @@ function adminTab(tab) {
     }
     t += '</table></div>';
     cont.innerHTML = t;
+  } else if (tab === 'announcements') {
+    const local = getLocalAnnouncements();
+    let t = '<div style="max-height:400px;overflow-y:auto">';
+    t += '<div style="margin-bottom:8px"><button class="btn-primary" style="padding:6px 14px;font-size:.8rem" onclick="adminAddAnnouncement()">➕ Nuevo anuncio</button></div>';
+    if (local.length === 0) {
+      t += '<div class="empty"><p>Sin anuncios locales</p></div>';
+    } else {
+      for (const a of [...local].reverse()) {
+        const color = a.type === 'info' ? 'var(--accent)' : a.type === 'warning' ? '#ff9800' : '#4caf50';
+        t += `<div style="background:var(--surface2);border-radius:8px;padding:10px;margin:6px 0;border-left:3px solid ${color}">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:.85rem">${esc(a.title)}</strong>
+            <span style="font-size:.7rem;color:var(--text2)">${a.date||''}</span>
+          </div>
+          <div style="font-size:.78rem;margin:4px 0;color:var(--text2)">${esc(a.content)}</div>
+          <div style="display:flex;gap:4px;margin-top:4px">
+            <button class="btn-cancel" style="padding:2px 8px;font-size:.7rem" onclick="adminEditAnnouncement(${a.id})">✏️ Editar</button>
+            <button class="btn-cancel" style="padding:2px 8px;font-size:.7rem;color:#f44336" onclick="adminDeleteAnnouncement(${a.id})">🗑️ Borrar</button>
+          </div>
+        </div>`;
+      }
+    }
+    t += '</div>';
+    cont.innerHTML = t;
   }
 }
 
-// ─── UTILITIES ──────────────────────────────────────
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function adminAddAnnouncement() {
+  const id = Date.now(); // negative to distinguish from remote
+  showAnnouncementForm(-id, '', '', 'info');
+}
 
+function adminEditAnnouncement(id) {
+  const local = getLocalAnnouncements();
+  const a = local.find(x => x.id === id);
+  if (!a) return;
+  showAnnouncementForm(id, a.title, a.content, a.type);
+}
+
+function showAnnouncementForm(id, title, content, type) {
+  const today = new Date().toISOString().slice(0,10);
+  const cont = document.getElementById('adminContent');
+
+  if (!cont) { toast('❌ Abrí el panel Admin primero'); return; }
+
+  cont.innerHTML = `
+    <div style="background:var(--surface2);padding:14px;border-radius:10px">
+      <h3 style="margin-bottom:8px">${id < 0 ? '✏️ Editar anuncio' : '➕ Nuevo anuncio'}</h3>
+      <input id="af_title" value="${esc(title)}" placeholder="Título" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.85rem">
+      <textarea id="af_content" placeholder="Contenido del anuncio..." style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.85rem;min-height:80px;resize:vertical">${esc(content)}</textarea>
+      <select id="af_type" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.85rem">
+        <option value="info" ${type==='info'?'selected':''}>Información</option>
+        <option value="warning" ${type==='warning'?'selected':''}>Advertencia</option>
+        <option value="update" ${type==='update'?'selected':''}>Actualización</option>
+      </select>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <button class="btn-primary" style="flex:1;padding:7px" onclick="adminSaveAnnouncement(${id},'${today}')">💾 Guardar</button>
+        <button class="btn-cancel" style="flex:1;padding:7px" onclick="adminTab('announcements')">↩️ Cancelar</button>
+      </div>
+    </div>`;
+}
+
+function adminSaveAnnouncement(id, today) {
+  const title = document.getElementById('af_title').value.trim();
+  const content = document.getElementById('af_content').value.trim();
+  const type = document.getElementById('af_type').value;
+  if (!title || !content) { toast('Completá título y contenido'); return; }
+
+  let local = getLocalAnnouncements();
+  if (id < 0) { // edit existing
+    id = -id;
+    const idx = local.findIndex(a => a.id === id);
+    if (idx >= 0) { local[idx] = { id, title, content, type, date: today }; }
+    else { local.unshift({ id, title, content, type, date: today }); }
+  } else { // new
+    local.unshift({ id, title, content, type, date: today });
+  }
+  saveLocalAnnouncements(local);
+  fetchAnnouncements().then(() => { if (dataKey) checkNewAnnouncements(); });
+  toast('✅ Anuncio guardado');
+  adminTab('announcements');
+}
+
+function adminDeleteAnnouncement(id) {
+  if (!confirm('¿Borrar este anuncio?')) return;
+  let local = getLocalAnnouncements();
+  local = local.filter(a => a.id !== id);
+  saveLocalAnnouncements(local);
+  fetchAnnouncements().then(() => { if (dataKey) checkNewAnnouncements(); });
+  toast('🗑️ Anuncio borrado');
+  adminTab('announcements');
+}
+
+// ─── UTILITIES ──────────────────────────────────────
 let toastTimer;
 function toast(msg) {
   clearTimeout(toastTimer);
