@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1">
+<title>Tracker Diario</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Segoe UI,sans-serif;background:#f5f5f5;color:#222;padding:16px;padding-bottom:100px;max-width:500px;margin:auto}
+h1{font-size:1.3rem;color:#2d7d2d;margin:10px 0 5px;display:flex;align-items:center;gap:8px}
+h1 small{font-size:.75rem;color:#999;font-weight:400}
+.fecha{color:#666;font-size:.85rem;margin-bottom:15px}
+.seccion{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.seccion h2{font-size:.95rem;color:#2d7d2d;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.seccion h2 .check-count{font-size:.75rem;color:#999;font-weight:400;margin-left:auto}
+.item{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #f0f0f0;font-size:.85rem}
+.item:last-child{border-bottom:none}
+.item input[type=checkbox]{width:18px;height:18px;accent-color:#2d7d2d;flex-shrink:0}
+.item .done{text-decoration:line-through;color:#aaa}
+.saltar{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);display:flex;align-items:center;gap:10px;font-size:.85rem}
+.saltar .dias{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.saltar .dias button{width:32px;height:32px;border-radius:50%;border:1px solid #ddd;background:#fff;font-size:.75rem;cursor:pointer}
+.saltar .dias button.on{background:#2d7d2d;color:#fff;border-color:#2d7d2d}
+.reset{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);max-width:500px;width:calc(100% - 32px);padding:12px;background:#2d7d2d;color:#fff;border:none;border-radius:50px;font-size:.95rem;font-weight:600;cursor:pointer;box-shadow:0 3px 10px rgba(45,125,45,.3)}
+.reset:active{transform:translateX(-50%) scale(.97)}
+.progreso{display:flex;gap:4px;margin-bottom:12px}
+.progreso .barra{flex:1;height:6px;border-radius:3px;background:#ddd}
+.progreso .barra.llena{background:#2d7d2d}
+.estrella{text-align:center;font-size:2rem;margin:5px 0}
+</style>
+</head>
+<body>
+
+<h1>⚽ Tracker Diario <small id="fecha"></small></h1>
+
+<div class="progreso" id="progreso"></div>
+<div id="estrella" class="estrella"></div>
+
+<div class="saltar">
+<span>📅 Día de pliometría</span>
+<div class="dias">
+<button data-dia="1">L</button>
+<button data-dia="2">M</button>
+<button data-dia="3">X</button>
+<button data-dia="4">J</button>
+<button data-dia="5">V</button>
+<button data-dia="6">S</button>
+<button data-dia="0">D</button>
+</div>
+</div>
+
+<div id="app"></div>
+
+<button class="reset" onclick="resetear()">🔄 Empezar el día de nuevo</button>
+
+<script>
+const items = {
+  facial: [
+    {id:"hielo", texto:"🧊 Hielo en mandíbula y pómulos 1:30"},
+    {id:"mewing", texto:"👅 Mewing lengua al paladar 1 min"},
+    {id:"chicle", texto:"🦷 Masticar chicle 1 min"},
+    {id:"pez", texto:"😗 Beso de pez 1 min"},
+    {id:"agua", texto:"💧 Vaso de agua"}
+  ],
+  futbolDia: {
+    1: ["Sentadilla con salto 3×8", "Saltos laterales 3×10", "Zancada con salto 3×8", "Burpees 3×6", "Skipping explosivo 3×15s", "Saltos en tijera 3×12"],
+    2: ["Toques pie derecho 3×10", "Toques pie izquierdo 3×10", "Toques alternados 3×12", "Pase a pared 3×15", "Dominar pelota 3×10"],
+    3: ["Burpees 3×8", "Saltos a silla 3×8", "Skipping explosivo 3×15s", "Saltos estrella 3×10", "Plancha toque hombro 3×10"],
+    4: ["Pase a pared interior 3×20", "Pase pierna izquierda 3×15", "Pase + control orientado 3×10", "Toques + pase combinado 3×", "Pase raso + volea 2×10"],
+    5: ["Sentadilla salto 3×10", "Plancha 3×20s", "Saltos laterales 3×12", "Burpees 3×8", "Zancada salto 3×10", "Skipping 3×15s"],
+    6: ["Día libre — lo que quieras"],
+    0: ["Descanso — no entrenes"]
+  }
+};
+
+function getDia(){
+  let d = localStorage.getItem("diaPliometria");
+  if(d===null) d = new Date().getDay();
+  else d = parseInt(d);
+  return d;
+}
+
+function guardar(key,val){localStorage.setItem(key,JSON.stringify(val))}
+function cargar(key,def){const v=localStorage.getItem(key);return v?JSON.parse(v):def}
+
+function render(){
+  const ahora = new Date();
+  document.getElementById("fecha").textContent = ahora.toLocaleDateString("es-AR",{day:"numeric",month:"long"});
+
+  const dia = getDia();
+  document.querySelectorAll(".saltar .dias button").forEach(b=>{
+    b.classList.toggle("on",parseInt(b.dataset.dia)===dia);
+  });
+
+  const checks = cargar("checks",{});
+  const facialCompletos = items.facial.filter(i=>checks[i.id]).length;
+  const facialTotal = items.facial.length;
+
+  const futbolEj = items.futbolDia[dia]||[];
+  const futbolIds = futbolEj.map((_,i)=>`fut${dia}_${i}`);
+  const futbolCompletos = futbolIds.filter(id=>checks[id]).length;
+  const futbolTotal = futbolEj.length;
+
+  const total = facialTotal + futbolTotal;
+  const completos = facialCompletos + futbolCompletos;
+  const pct = total?Math.round(completos/total*100):0;
+
+  // barra de progreso
+  const progEl = document.getElementById("progreso");
+  progEl.innerHTML = "";
+  for(let i=0;i<20;i++){
+    const bar = document.createElement("div");
+    bar.className = "barra"+(i<Math.round(pct/5)?" llena":"");
+    progEl.appendChild(bar);
+  }
+
+  const estrellaEl = document.getElementById("estrella");
+  if(pct===100) estrellaEl.textContent = "⭐ ¡Completaste todo!";
+  else if(pct>=50) estrellaEl.textContent = "🌟";
+  else estrellaEl.textContent = "";
+
+  const root = document.getElementById("app");
+  root.innerHTML = "";
+
+  // seccion facial
+  const secF = document.createElement("div");
+  secF.className = "seccion";
+  secF.innerHTML = `<h2>🦷 Rutina facial <span class="check-count">${facialCompletos}/${facialTotal}</span></h2>`;
+  items.facial.forEach(i=>{
+    const d = document.createElement("div");
+    d.className = "item";
+    d.innerHTML = `<input type="checkbox" ${checks[i.id]?"checked":""} data-key="${i.id}"><span class="${checks[i.id]?"done":""}">${i.texto}</span>`;
+    d.querySelector("input").onchange = function(){
+      if(this.checked) checks[this.dataset.key]=true;
+      else delete checks[this.dataset.key];
+      guardar("checks",checks);
+      render();
+    };
+    secF.appendChild(d);
+  });
+  root.appendChild(secF);
+
+  // seccion futbol
+  const secFu = document.createElement("div");
+  secFu.className = "seccion";
+  const diaNombres = ["D","L","M","X","J","V","S"];
+  secFu.innerHTML = `<h2>⚽ ${dia===0||dia===6?"Recuperación":"Entreno"} ${diaNombres[dia]} <span class="check-count">${futbolCompletos}/${futbolTotal}</span></h2>`;
+  futbolEj.forEach((txt,i)=>{
+    const id = `fut${dia}_${i}`;
+    const d = document.createElement("div");
+    d.className = "item";
+    d.innerHTML = `<input type="checkbox" ${checks[id]?"checked":""} data-key="${id}"><span class="${checks[id]?"done":""}">${txt}</span>`;
+    d.querySelector("input").onchange = function(){
+      if(this.checked) checks[this.dataset.key]=true;
+      else delete checks[this.dataset.key];
+      guardar("checks",checks);
+      render();
+    };
+    secFu.appendChild(d);
+  });
+  root.appendChild(secFu);
+}
+
+document.querySelectorAll(".saltar .dias button").forEach(b=>{
+  b.onclick = function(){
+    localStorage.setItem("diaPliometria",this.dataset.dia);
+    render();
+  };
+});
+
+function resetear(){
+  if(confirm("¿Resetear todos los check del día?")){
+    const dia = getDia();
+    const checks = cargar("checks",{});
+    items.facial.forEach(i=>delete checks[i.id]);
+    const futbolIds = (items.futbolDia[dia]||[]).map((_,i)=>`fut${dia}_${i}`);
+    futbolIds.forEach(id=>delete checks[id]);
+    guardar("checks",checks);
+    render();
+  }
+}
+
+render();
+</script>
+</body>
+</html>
